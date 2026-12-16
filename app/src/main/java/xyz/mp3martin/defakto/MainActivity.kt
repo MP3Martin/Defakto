@@ -127,6 +127,8 @@ private enum class MainTab(val icon: ImageVector) {
     MORE(Icons.Filled.Settings),
 }
 
+private const val NAV_FADE_MS = 300
+
 class MainActivity : ComponentActivity() {
     private val appViewModel: AppViewModel by viewModels()
 
@@ -273,14 +275,12 @@ private fun DefaktoAppRoot(
                 NavHost(
                     navController = navController,
                     startDestination = startDestination ?: "onboarding",
+                    enterTransition = { fadeIn(tween(NAV_FADE_MS)) },
+                    exitTransition = { fadeOut(tween(NAV_FADE_MS)) },
+                    popEnterTransition = { fadeIn(tween(NAV_FADE_MS)) },
+                    popExitTransition = { fadeOut(tween(NAV_FADE_MS)) },
                 ) {
-                    composable(
-                        route = "onboarding",
-                        enterTransition = { fadeIn(tween(150)) },
-                        exitTransition = { fadeOut(tween(150)) },
-                        popEnterTransition = { fadeIn(tween(150)) },
-                        popExitTransition = { fadeOut(tween(150)) },
-                    ) {
+                    composable(route = "onboarding") {
                         OnboardingScreen(vm = vm, onFinished = {
                             // First launch: onboarding is the root, navigate to main.
                             // Re-launch from Settings: main is already below us, just pop back to it.
@@ -315,10 +315,6 @@ private fun DefaktoAppRoot(
                             navArgument("entryId") { type = NavType.StringType; nullable = true; defaultValue = "new" },
                             navArgument("kind") { type = NavType.StringType; defaultValue = EntryKind.INVOICE.name },
                         ),
-                        enterTransition = { fadeIn(tween(150)) },
-                        exitTransition = { fadeOut(tween(150)) },
-                        popEnterTransition = { fadeIn(tween(150)) },
-                        popExitTransition = { fadeOut(tween(150)) },
                     ) { backStack ->
                         val entryIdRaw = backStack.arguments?.getString("entryId")
                         val kind = backStack.arguments?.getString("kind") ?: EntryKind.INVOICE.name
