@@ -1,5 +1,6 @@
 import java.util.Properties
 import java.io.FileInputStream
+import java.util.concurrent.TimeUnit
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -8,6 +9,46 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
+
+data class VersionTag(val major: Int, val minor: Int, val patch: Int) {
+    val name: String get() = "$major.$minor.$patch"
+    val code: Int get() = major * 10000 + minor * 100 + patch
+}
+
+fun latestVersionTag(): VersionTag? {
+    val process = runCatching {
+        ProcessBuilder("git", "tag", "--list", "v*", "--sort=-v:refname")
+            .directory(rootDir)
+            .redirectErrorStream(true)
+            .start()
+    }.getOrNull() ?: return null
+    val output = process.inputStream.bufferedReader().use { it.readText() }
+    if (!process.waitFor(10, TimeUnit.SECONDS)) {
+        process.destroyForcibly()
+        return null
+    }
+    if (process.exitValue() != 0) return null
+    val semver = Regex("""^v(\d+)\.(\d+)\.(\d+)$""")
+    return output.lineSequence().mapNotNull { raw ->
+        val match = semver.matchEntire(raw.trim()) ?: return@mapNotNull null
+        VersionTag(
+            major = match.groupValues[1].toInt(),
+            minor = match.groupValues[2].toInt(),
+            patch = match.groupValues[3].toInt(),
+        )
+    }.firstOrNull()
+}
+
+// CI release builds pass -PversionName and -PversionCode from the release tag.
+// Local builds derive a dev version from the latest vMAJOR.MINOR.PATCH tag.
+// Tags are fetched by checkout (fetch-depth: 0) in release.yml and via git fetch --tags locally.
+val latestTag by lazy { latestVersionTag() }
+val resolvedVersionName = providers.gradleProperty("versionName").orNull
+    ?: latestTag?.let { "${it.name}-dev" }
+    ?: "0.0.0-dev"
+val resolvedVersionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull()
+    ?: latestTag?.code
+    ?: 1
 
 val keystoreProps = Properties()
 val keystoreFile = rootProject.file("keystore.properties")
@@ -24,8 +65,8 @@ android {
         applicationId = "xyz.mp3martin.defakto"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10101
-        versionName = "1.1.1"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

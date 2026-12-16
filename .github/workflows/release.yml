@@ -14,6 +14,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.release.tag_name }}
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -47,11 +48,24 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      - name: Resolve version from release tag
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          VERSION_NAME="${TAG_NAME#v}"
+          if [[ ! "$VERSION_NAME" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::Release tag '$TAG_NAME' must be in vMAJOR.MINOR.PATCH format."
+            exit 1
+          fi
+          VERSION_CODE=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+
       - name: Unit tests and lint before release build
         run: ./gradlew testDebugUnitTest lintDebug --stacktrace
 
       - name: Build signed release APK
-        run: ./gradlew assembleRelease --stacktrace
+        run: ./gradlew assembleRelease -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE" --stacktrace
 
       - name: Collect versioned APK
         run: |
@@ -59,9 +73,8 @@ jobs:
             echo "::error::Signed release APK was not produced."
             exit 1
           fi
-          VERSION_NAME=$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)
           if [ -z "$VERSION_NAME" ]; then
-            echo "::error::Could not determine versionName from app/build.gradle.kts."
+            echo "::error::VERSION_NAME was not resolved from the release tag."
             exit 1
           fi
           mkdir -p dist
