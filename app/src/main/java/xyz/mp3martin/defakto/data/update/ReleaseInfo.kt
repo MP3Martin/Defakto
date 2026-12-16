@@ -44,11 +44,35 @@ internal fun parseLatestRelease(body: String): LatestRelease? {
     return LatestRelease(
         tag = tag,
         title = dto.name.trim().ifBlank { tag },
-        changelog = dto.body.trim(),
+        changelog = stripBasicMarkdown(dto.body),
         assetName = asset.name,
         downloadUrl = asset.browserDownloadUrl.trim(),
         version = version,
     )
+}
+
+/** Removes common Markdown markers from GitHub release notes for plain dialog text. */
+internal fun stripBasicMarkdown(text: String): String {
+    if (text.isBlank()) return ""
+    val lines = text.replace("\r\n", "\n").split('\n').map { raw ->
+        var line = raw.trimEnd()
+        line = line.replace(Regex("""^\s{0,3}#{1,6}\s*"""), "")
+        line = line.replace(Regex("""^\s{0,3}>\s?"""), "")
+        line = line.replace(Regex("""^\s{0,3}[-*+]\s+"""), "• ")
+        line
+    }
+    var out = lines.joinToString("\n")
+    out = out.replace(Regex("""!\[([^\]]*)\]\([^)]*\)"""), "$1")
+    out = out.replace(Regex("""\[([^\]]+)\]\(([^)]+)\)"""), "$1")
+    out = out.replace("`", "")
+    out = out.replace("**", "")
+    out = out.replace("__", "")
+    out = out.replace("~~", "")
+    out = out.replace(Regex("""\*([^*\n]+)\*"""), "$1")
+    out = out.replace(Regex("""(?<!\w)_([^_\n]+)_(?!\w)"""), "$1")
+    out = out.replace(Regex("""[ \t]+\n"""), "\n")
+    out = out.replace(Regex("""\n{3,}"""), "\n\n")
+    return out.trim()
 }
 
 private fun versionParts(version: String): List<Int> =

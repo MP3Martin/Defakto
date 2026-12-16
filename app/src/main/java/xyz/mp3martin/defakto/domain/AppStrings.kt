@@ -499,7 +499,6 @@ class AppStrings private constructor(val lang: String) {
     val updateChangelogTitle: String get() = if (en) "What's new" else "Co je nového"
     val updateNow: String get() = if (en) "Update" else "Aktualizovat"
     val updateLater: String get() = if (en) "Later" else "Později"
-    val updateIgnore: String get() = if (en) "Ignore version" else "Ignorovat verzi"
     val updateDownloadingFmt: String get() = if (en) "Downloading… %d %%" else "Stahuji… %d %%"
     val updateDownloadFailedFmt: String get() = if (en) "Download failed: %s" else "Stažení se nezdařilo: %s"
     val updateCheckButton: String get() = if (en) "Check for updates" else "Zkontrolovat aktualizace"

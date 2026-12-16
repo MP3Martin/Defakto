@@ -3,9 +3,7 @@ package xyz.mp3martin.defakto.ui.components
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,8 +23,8 @@ import com.kyant.backdrop.Backdrop
 import xyz.mp3martin.defakto.domain.appStrings
 import xyz.mp3martin.defakto.ui.AppViewModel
 import xyz.mp3martin.defakto.ui.UpdateUiState
-import xyz.mp3martin.defakto.ui.components.liquid.LiquidButton
 import xyz.mp3martin.defakto.ui.components.liquid.LiquidDialog
+import xyz.mp3martin.defakto.ui.components.liquid.LiquidDialogActions
 import kotlin.math.roundToInt
 
 /** Liquid Glass prompt for a newer GitHub Release with download progress and install actions. */
@@ -98,41 +96,14 @@ fun UpdateDialog(
             }
         },
         actions = {
-            LiquidButton(
-                onClick = { activity?.let { vm.startUpdateDownload(it) } },
+            LiquidDialogActions(
+                primaryLabel = strings.updateNow,
+                onPrimary = { activity?.let { vm.startUpdateDownload(it) } },
                 backdrop = surfaceBackdrop,
-                modifier = Modifier.fillMaxWidth().height(46.dp),
-                tint = MaterialTheme.colorScheme.primary,
-                enabled = !state.downloading && activity != null,
-            ) {
-                Text(
-                    strings.updateNow,
-                    color = if (!state.downloading && activity != null) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                    },
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LiquidButton(
-                    onClick = { vm.dismissUpdateDialog() },
-                    backdrop = surfaceBackdrop,
-                    modifier = Modifier.weight(1f).height(46.dp),
-                ) {
-                    Text(strings.updateLater, maxLines = 1, softWrap = false)
-                }
-                LiquidButton(
-                    onClick = { vm.ignoreUpdateVersion() },
-                    backdrop = surfaceBackdrop,
-                    modifier = Modifier.weight(1f).height(46.dp),
-                ) {
-                    Text(strings.updateIgnore, maxLines = 1, softWrap = false)
-                }
-            }
+                secondaryLabel = strings.updateLater,
+                onSecondary = { vm.dismissUpdateDialog() },
+                primaryEnabled = !state.downloading && activity != null,
+            )
         },
     )
 }

@@ -33,9 +33,9 @@ Google Drive sync uses your own Google Cloud Android OAuth Client ID; the in-app
 ```
 
 <p>
-  <img src="docs/screenshot-light.png" alt="Main screen in light mode" width="280" />
-  <img src="docs/screenshot-dark.png" alt="Main screen in dark mode" width="280" />
-  <img src="docs/screenshot-documents-light.png" alt="Documents screen in light mode" width="280" />
+  <img src="docs/screenshot-light.png" alt="Main screen in light mode" width="276" />
+  <img src="docs/screenshot-dark.png" alt="Main screen in dark mode" width="276" />
+  <img src="docs/screenshot-documents-light.png" alt="Documents screen in light mode" width="276" />
 </p>
 
 ## Tech Stack & Build

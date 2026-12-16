@@ -371,20 +371,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     val release = releaseClient.fetchLatestRelease()
                     if (release != null && isNewerVersion(release.version, BuildConfig.VERSION_NAME)) {
-                        val ignoredTag = UpdatePreferences.ignoredVersionTag(getApplication())
-                        if (manual || release.tag != ignoredTag) {
-                            _updateState.update {
-                                it.copy(
-                                    release = release,
-                                    dialogVisible = true,
-                                    checking = false,
-                                    downloading = false,
-                                    progress = 0f,
-                                    error = null,
-                                )
-                            }
-                        } else {
-                            _updateState.update { it.copy(checking = false) }
+                        _updateState.update {
+                            it.copy(
+                                release = release,
+                                dialogVisible = true,
+                                checking = false,
+                                downloading = false,
+                                progress = 0f,
+                                error = null,
+                            )
                         }
                     } else {
                         _updateState.update { it.copy(checking = false) }
@@ -405,12 +400,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissUpdateDialog() {
-        _updateState.update { it.copy(dialogVisible = false) }
-    }
-
-    fun ignoreUpdateVersion() {
-        val tag = _updateState.value.release?.tag ?: return
-        UpdatePreferences.setIgnoredVersionTag(getApplication(), tag)
         _updateState.update { it.copy(dialogVisible = false) }
     }
 
