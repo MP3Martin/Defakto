@@ -8,7 +8,7 @@ Defakto je nativní Android aplikace pro tvorbu a sledování faktur a zakázek.
 
 ## Instalace
 
-Stáhni nejnovější `.apk` z [GitHub Releases](https://github.com/MP3Martin/Defakto/releases) a nainstaluj ho na Android 8.0+, nebo aplikaci sestav ze zdrojů (níže).
+Stáhni nejnovější `.apk` z [GitHub Releases](https://github.com/MP3Martin/Defakto/releases/latest) a nainstaluj ho na Android 8.0+, nebo aplikaci sestav ze zdrojů (níže).
 
 Synchronizace na Google Disk používá tvůj vlastní Android OAuth Client ID z Google Cloud; průvodce nastavením přímo v aplikaci tě provede jeho vytvořením během několika minut.
 

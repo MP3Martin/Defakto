@@ -42,6 +42,7 @@ import xyz.mp3martin.defakto.data.remote.AresClient
 import xyz.mp3martin.defakto.data.remote.AresResult
 import xyz.mp3martin.defakto.data.remote.DRIVE_LOG_TAG
 import xyz.mp3martin.defakto.data.remote.DriveApiException
+import xyz.mp3martin.defakto.data.remote.DriveBackupCandidate
 import xyz.mp3martin.defakto.data.remote.DriveFile
 import xyz.mp3martin.defakto.data.remote.GoogleDriveAuth
 import xyz.mp3martin.defakto.domain.TaxCalculator
@@ -198,6 +199,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _pendingRestore = MutableStateFlow(false)
     val pendingRestore: StateFlow<Boolean> = _pendingRestore.asStateFlow()
+
+    private val _driveBackupCandidates = MutableStateFlow<List<DriveBackupCandidate>>(emptyList())
+    val driveBackupCandidates: StateFlow<List<DriveBackupCandidate>> = _driveBackupCandidates.asStateFlow()
+    private val _driveBackupChoiceVisible = MutableStateFlow(false)
+    val driveBackupChoiceVisible: StateFlow<Boolean> = _driveBackupChoiceVisible.asStateFlow()
 
     private val _requestRestart = MutableStateFlow(false)
     val requestRestart: StateFlow<Boolean> = _requestRestart.asStateFlow()
@@ -778,16 +784,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         GoogleDriveAuth.saveAccount(ctx, email)
         if (accessToken != null) GoogleDriveAuth.saveToken(ctx, accessToken)
         viewModelScope.launch {
-            // Auto-link My Drive/Defakto (find or create), then persist the
-            // signed-in email. Linking first means the folder is ready as soon
-            // as the onboarding UI advances to the folder step.
-            val linkResult = runCatching {
-                withContext(Dispatchers.IO) { repo.linkDefaultRootFolder() }
-            }
             runCatching {
                 val cur = repo.currentSettings()
                 repo.saveSettings(cur.copy(googleAccountEmail = email), enqueueBackup = false)
             }.onFailure { Log.e(DRIVE_LOG_TAG, "Saving signed-in Google account failed: ${it.message}", it) }
+
+            // Look for existing backups first; never create/upload to My Drive/Defakto
+            // while the user still has to choose which folder to use.
+            val candidates = runCatching {
+                withContext(Dispatchers.IO) { repo.discoverDriveBackups() }
+            }.onFailure {
+                Log.e(DRIVE_LOG_TAG, "Drive backup discovery failed: ${it.message}", it)
+            }.getOrDefault(emptyList())
+
+            if (candidates.isNotEmpty()) {
+                _driveBackupCandidates.value = candidates
+                _driveBackupChoiceVisible.value = true
+                return@launch
+            }
+
+            val linkResult = runCatching {
+                withContext(Dispatchers.IO) { repo.linkDefaultRootFolder() }
+            }
             linkResult.onSuccess { setup ->
                 _message.value = completeRootLink(setup)
             }.onFailure {
@@ -840,6 +858,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         GoogleDriveAuth.clearLastDriveSyncError(ctx)
         _manualBackupInProgress.value = false
         _pendingRestore.value = false
+        _driveBackupChoiceVisible.value = false
+        _driveBackupCandidates.value = emptyList()
         resetDriveBrowseState()
         viewModelScope.launch {
             runCatching { repo.clearPendingDriveDeletes() }
@@ -971,6 +991,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _message.value = error
             }
         }
+    }
+
+    fun chooseDriveBackupCandidate(candidate: DriveBackupCandidate) {
+        _driveBackupChoiceVisible.value = false
+        selectRootFolder(candidate.folderId, candidate.folderName)
+    }
+
+    fun dismissDriveBackupChoice() {
+        _driveBackupChoiceVisible.value = false
+    }
+
+    fun createDefaultDriveFolderFromChoice() {
+        _driveBackupChoiceVisible.value = false
+        useDefaultDriveFolder()
     }
 
     /** Links a pre-existing Drive folder granted via the Google Picker (drive.file). */

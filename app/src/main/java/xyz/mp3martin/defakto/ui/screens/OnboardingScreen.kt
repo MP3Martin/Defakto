@@ -390,6 +390,7 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
             }
         }
     }
+    DriveBackupChoiceDialog(vm, onboardingBackdrop)
 }
 
 /** Selectable language card: emerald 2.dp border, tinted fill and a trailing check when selected. */

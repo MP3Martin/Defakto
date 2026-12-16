@@ -8,7 +8,7 @@ Defakto is a native Android app for creating and tracking invoices and jobs. It 
 
 ## Installation
 
-Download the latest `.apk` from [GitHub Releases](https://github.com/MP3Martin/Defakto/releases) and install it on Android 8.0+, or build from source (see below).
+Download the latest `.apk` from [GitHub Releases](https://github.com/MP3Martin/Defakto/releases/latest) and install it on Android 8.0+, or build from source (see below).
 
 Google Drive sync uses your own Google Cloud Android OAuth Client ID; the in-app setup wizard guides you through creating one in a few minutes.
 

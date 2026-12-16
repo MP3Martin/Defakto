@@ -210,7 +210,7 @@ fun GoogleSignInButton(vm: AppViewModel, backdrop: com.kyant.backdrop.Backdrop, 
 }
 
 /** Human-readable failure detail included in the toast and log (ApiException code first). */
-private fun signInErrorReason(t: Throwable): String = when (t) {
+internal fun signInErrorReason(t: Throwable): String = when (t) {
     is ApiException -> {
         val detail = t.status.statusMessage?.takeIf { it.isNotBlank() }
             ?: t.message?.takeIf { it.isNotBlank() }

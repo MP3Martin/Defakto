@@ -310,6 +310,34 @@ class DriveClient(
         null
     }
 
+    /**
+     * Searches Drive for existing defakto.db files and Defakto folders, resolves
+     * their parent paths, and returns one candidate per folder.
+     */
+    suspend fun discoverDriveBackups(): List<DriveBackupCandidate> {
+        val query = "(name = '${q(DB_NAME)}' or (name = '${q(ROOT_FOLDER)}' and mimeType = '${FOLDER_MIME}')) and trashed = false"
+        val url = "https://www.googleapis.com/drive/v3/files" +
+            "?q=${java.net.URLEncoder.encode(query, "UTF-8")}" +
+            "&fields=files(id,name,mimeType,parents,modifiedTime,size)&pageSize=200&supportsAllDrives=true&includeItemsFromAllDrives=true"
+        val body = executeText { token -> authorized(url, token).get().build() }
+        val dto = json.decodeFromString<DriveListDto>(body)
+        val matched = dto.files.map { it.toDriveFile() }
+        val folderLookup = LinkedHashMap<String, DriveFile>()
+        matched.filter { it.isFolder }.forEach { folderLookup[it.id] = it }
+
+        val queue = ArrayDeque<String>()
+        matched.filter { !it.isFolder }.mapNotNull { it.parents.firstOrNull() }.forEach { queue.add(it) }
+        val seen = HashSet<String>()
+        while (queue.isNotEmpty()) {
+            val id = queue.removeFirst()
+            if (id.isBlank() || id == "root" || !seen.add(id)) continue
+            val folder = folderLookup[id] ?: getFile(id)?.takeIf { it.isFolder }?.also { folderLookup[id] = it }
+            val parentId = folder?.parents?.firstOrNull()?.takeIf { it.isNotBlank() && it != "root" }
+            if (parentId != null) queue.add(parentId)
+        }
+        return buildDriveBackupCandidates(matched, folderLookup)
+    }
+
     suspend fun createFolder(name: String, parentId: String?): DriveFile {
         val meta = buildJsonObject {
             put("name", name)

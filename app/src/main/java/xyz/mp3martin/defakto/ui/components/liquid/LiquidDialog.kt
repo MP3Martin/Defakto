@@ -155,6 +155,89 @@ fun LiquidDialogActions(
     }
 }
 
+data class LiquidDialogAction(
+    val label: String,
+    val onClick: () -> Unit,
+    val isPrimary: Boolean = false,
+    val enabled: Boolean = true,
+)
+
+/**
+ * Multi-action footer. More than two actions stack vertically as full-width
+ * capsules (8.dp gap); one or two actions stay in the horizontal row.
+ */
+@Composable
+fun LiquidDialogActions(
+    actions: List<LiquidDialogAction>,
+    backdrop: Backdrop,
+    modifier: Modifier = Modifier,
+    primaryTint: Color = MaterialTheme.colorScheme.primary,
+    primaryContentColor: Color = MaterialTheme.colorScheme.onPrimary,
+) {
+    when {
+        actions.size > 2 -> {
+            Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                actions.forEach { action ->
+                    val contentColor = if (action.isPrimary) {
+                        if (action.enabled) primaryContentColor
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                    } else {
+                        androidx.compose.material3.LocalContentColor.current
+                    }
+                    LiquidButton(
+                        onClick = { if (action.enabled) action.onClick() },
+                        backdrop = backdrop,
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        tint = if (action.isPrimary) primaryTint else Color.Unspecified,
+                        enabled = action.enabled,
+                    ) {
+                        Text(action.label, color = contentColor, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+        actions.size == 2 -> {
+            Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                actions.forEach { action ->
+                    val contentColor = if (action.isPrimary) {
+                        if (action.enabled) primaryContentColor
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                    } else {
+                        androidx.compose.material3.LocalContentColor.current
+                    }
+                    LiquidButton(
+                        onClick = { if (action.enabled) action.onClick() },
+                        backdrop = backdrop,
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        tint = if (action.isPrimary) primaryTint else Color.Unspecified,
+                        enabled = action.enabled,
+                    ) {
+                        Text(action.label, color = contentColor, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+        actions.size == 1 -> {
+            val action = actions.first()
+            val contentColor = if (action.isPrimary) {
+                if (action.enabled) primaryContentColor
+                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+            } else {
+                androidx.compose.material3.LocalContentColor.current
+            }
+            LiquidButton(
+                onClick = { if (action.enabled) action.onClick() },
+                backdrop = backdrop,
+                modifier = modifier.fillMaxWidth().height(46.dp),
+                tint = if (action.isPrimary) primaryTint else Color.Unspecified,
+                enabled = action.enabled,
+            ) {
+                Text(action.label, color = contentColor, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
 /** The recorded dialog-surface backdrop, available to dialog content. */
 val LocalDialogBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 

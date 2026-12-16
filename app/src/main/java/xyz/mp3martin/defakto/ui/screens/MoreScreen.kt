@@ -302,6 +302,7 @@ fun MoreScreen(
         onDismiss = { legalDialog = null },
         body = strings.licensesBody,
     )
+    DriveBackupChoiceDialog(vm, dialogBackdrop)
 }
 
 @Composable

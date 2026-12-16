@@ -24,6 +24,7 @@ import xyz.mp3martin.defakto.data.db.TaxYearStatus
 import xyz.mp3martin.defakto.data.pdf.InvoicePdfRenderer
 import xyz.mp3martin.defakto.data.pdf.InvoicePdfData
 import xyz.mp3martin.defakto.data.remote.DriveApiException
+import xyz.mp3martin.defakto.data.remote.DriveBackupCandidate
 import xyz.mp3martin.defakto.data.remote.DriveClient
 import xyz.mp3martin.defakto.data.remote.DriveDeleteOutcome
 import xyz.mp3martin.defakto.data.remote.DriveFile
@@ -973,6 +974,11 @@ class DefaktoRepository(private val appContext: Context) {
      * Finds or creates the app-owned "Defakto" folder in My Drive root and
      * links it as the backup root, detecting an existing defakto.db inside.
      */
+    suspend fun discoverDriveBackups(): List<DriveBackupCandidate> = withContext(Dispatchers.IO) {
+        val drive = driveClient() ?: error("Nejste přihlášeni ke Google Disku")
+        drive.discoverDriveBackups()
+    }
+
     suspend fun linkDefaultRootFolder(folderName: String = DEFAULT_DRIVE_ROOT_FOLDER): RootSetup = withContext(Dispatchers.IO) {
         val strings = AppStrings.forLanguage(currentSettings().appLanguage)
         val taskId = DriveTaskTracker.start(strings.driveTaskCreatingFolderFmt.format(folderName))
@@ -1283,6 +1289,19 @@ class DefaktoRepository(private val appContext: Context) {
             GoogleDriveAuth.clearLastDriveSyncError(appContext)
             // Re-enqueue Drive work that the restored DB may still need.
             val db = DefaktoDatabase.get(appContext)
+            // Keep the folder the user just selected, even when the backup predates it.
+            if (!settings.driveRootFolderId.isNullOrBlank()) {
+                val restoredSettings = db.settingsDao().get() ?: AppSettings()
+                db.settingsDao().upsert(
+                    restoredSettings.copy(
+                        driveRootFolderId = settings.driveRootFolderId,
+                        driveRootFolderName = settings.driveRootFolderName,
+                        driveInvoicesFolderId = settings.driveInvoicesFolderId ?: restoredSettings.driveInvoicesFolderId,
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                )
+                db.settingsDao().bumpRevision()
+            }
             if (db.pendingDriveDeleteDao().getAll().isNotEmpty()) {
                 WorkScheduler.enqueueDriveDelete(appContext)
             }
