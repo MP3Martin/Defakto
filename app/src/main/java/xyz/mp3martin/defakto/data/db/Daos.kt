@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -68,7 +69,7 @@ interface EntryDao {
     @Query("SELECT COUNT(*) FROM entries WHERE drivePdfFileId = :pdfFileId AND id != :excludeId")
     suspend fun countByDrivePdfFileId(pdfFileId: String, excludeId: String): Int
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(entry: Entry)
 
     @Query("UPDATE entries SET isPaid = :paid, paidDate = :paidDate, updatedAt = :now WHERE id = :id")

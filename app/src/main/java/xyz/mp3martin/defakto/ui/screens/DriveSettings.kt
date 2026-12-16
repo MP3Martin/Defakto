@@ -82,6 +82,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import xyz.mp3martin.defakto.data.DEFAULT_DRIVE_ROOT_FOLDER
+import xyz.mp3martin.defakto.data.displayDriveSyncError
 import xyz.mp3martin.defakto.data.remote.DriveClient
 import xyz.mp3martin.defakto.data.remote.DriveFile
 import xyz.mp3martin.defakto.data.remote.GoogleDriveAuth
@@ -621,7 +622,7 @@ fun DriveSettingsSection(vm: AppViewModel) {
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                         Text(
-                            text = lastSyncError.ifBlank { strings.syncMsgError },
+                            text = displayDriveSyncError(lastSyncError, strings.lang, strings.syncMsgError),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )

@@ -23,6 +23,7 @@ import xyz.mp3martin.defakto.data.syncDrivePdf
 import xyz.mp3martin.defakto.data.db.Entry
 import xyz.mp3martin.defakto.data.db.PendingDriveDelete
 import xyz.mp3martin.defakto.data.remote.DriveApiException
+import xyz.mp3martin.defakto.data.remote.DriveChildrenResult
 import xyz.mp3martin.defakto.data.remote.DriveDeleteOutcome
 import xyz.mp3martin.defakto.data.remote.DriveFile
 import xyz.mp3martin.defakto.domain.Numbering
@@ -72,21 +73,57 @@ class DriveSyncLogicTest {
     }
 
     @Test
-    fun `pending delete processes PDF first and archives non-empty folder on 403`() = runBlocking {
-        val calls = mutableListOf<String>()
-        val renames = mutableListOf<Pair<String, String>>()
+    fun `pending delete lists folder with only invoice PDF and deletes folder atomically`() = runBlocking {
+        val listed = mutableListOf<String>()
+        val deletes = mutableListOf<String>()
         val row = PendingDriveDelete(
             id = 1,
             drivePdfFileId = "pdf-1",
             driveSubfolderId = "folder-1",
             folderName = "2026-12-15_20260001_Client",
         )
-        val outcomes = ArrayDeque(listOf(DriveDeleteOutcome.DELETED, DriveDeleteOutcome.FORBIDDEN))
+        val step = advancePendingDelete(
+            row = row,
+            delete = { id ->
+                deletes.add(id)
+                DriveDeleteOutcome.DELETED
+            },
+            listChildren = { folderId ->
+                listed.add(folderId)
+                DriveChildrenResult.Success(
+                    listOf(DriveFile(id = "pdf-1", name = "20260001.pdf", mimeType = "application/pdf"))
+                )
+            },
+        )
+        assertEquals(listOf("folder-1"), listed)
+        assertEquals(listOf("folder-1"), deletes)
+        assertNull(step.row)
+        assertFalse(step.retry)
+    }
+
+    @Test
+    fun `pending delete lists user files then deletes PDF and archives folder`() = runBlocking {
+        val calls = mutableListOf<String>()
+        val renames = mutableListOf<Pair<String, String>>()
+        val row = PendingDriveDelete(
+            id = 2,
+            drivePdfFileId = "pdf-2",
+            driveSubfolderId = "folder-2",
+            folderName = "2026-12-15_20260002_Client",
+        )
         val step = advancePendingDelete(
             row = row,
             delete = { id ->
                 calls.add(id)
-                outcomes.removeFirst()
+                DriveDeleteOutcome.DELETED
+            },
+            listChildren = {
+                DriveChildrenResult.Success(
+                    listOf(
+                        DriveFile(id = "pdf-2", name = "20260002.pdf", mimeType = "application/pdf"),
+                        DriveFile(id = "user-file", name = "receipt.jpg", mimeType = "image/jpeg"),
+                    )
+                )
             },
             archivedNameExists = { false },
             renameFolder = { folderId, archivedName ->
@@ -94,31 +131,65 @@ class DriveSyncLogicTest {
                 true
             },
         )
-        assertEquals(listOf("pdf-1", "folder-1"), calls)
-        assertEquals(listOf("folder-1" to "[Deleted] 2026-12-15_20260001_Client"), renames)
+        assertEquals(listOf("pdf-2"), calls)
+        assertEquals(listOf("folder-2" to "[Deleted] 2026-12-15_20260002_Client"), renames)
         assertNull(step.row)
         assertFalse(step.retry)
     }
 
     @Test
-    fun `pending delete on 403 tries Deleted 2 when first archive name exists`() = runBlocking {
+    fun `pending delete on 403 folder delete deletes PDF and archives with Deleted 2 name`() = runBlocking {
+        val calls = mutableListOf<String>()
         val renames = mutableListOf<String>()
         val row = PendingDriveDelete(
-            id = 2,
-            drivePdfFileId = null,
-            driveSubfolderId = "folder-2",
+            id = 3,
+            drivePdfFileId = "pdf-3",
+            driveSubfolderId = "folder-3",
             folderName = "Folder",
         )
         val step = advancePendingDelete(
             row = row,
-            delete = { DriveDeleteOutcome.FORBIDDEN },
+            delete = { id ->
+                calls.add(id)
+                if (id == "folder-3") DriveDeleteOutcome.FORBIDDEN else DriveDeleteOutcome.DELETED
+            },
+            listChildren = { DriveChildrenResult.Success(emptyList()) },
             archivedNameExists = { it == "[Deleted] Folder" },
             renameFolder = { _, archivedName ->
                 renames.add(archivedName)
                 true
             },
         )
+        assertEquals(listOf("folder-3", "pdf-3"), calls)
         assertEquals(listOf("[Deleted 2] Folder"), renames)
+        assertNull(step.row)
+        assertFalse(step.retry)
+    }
+
+    @Test
+    fun `pending delete on listChildren 403 deletes PDF and archives folder`() = runBlocking {
+        val calls = mutableListOf<String>()
+        val renames = mutableListOf<String>()
+        val row = PendingDriveDelete(
+            id = 4,
+            drivePdfFileId = "pdf-4",
+            driveSubfolderId = "folder-4",
+            folderName = "2026-12-15_20260004_Client",
+        )
+        val step = advancePendingDelete(
+            row = row,
+            delete = { id ->
+                calls.add(id)
+                DriveDeleteOutcome.DELETED
+            },
+            listChildren = { DriveChildrenResult.Forbidden },
+            renameFolder = { _, archivedName ->
+                renames.add(archivedName)
+                true
+            },
+        )
+        assertEquals(listOf("pdf-4"), calls)
+        assertEquals(listOf("[Deleted] 2026-12-15_20260004_Client"), renames)
         assertNull(step.row)
         assertFalse(step.retry)
     }
@@ -126,69 +197,118 @@ class DriveSyncLogicTest {
     @Test
     fun `pending delete on 403 with blank folder name uses folder id as base`() = runBlocking {
         val renames = mutableListOf<String>()
-        val row = PendingDriveDelete(id = 3, drivePdfFileId = null, driveSubfolderId = "folder-3", folderName = "")
+        val row = PendingDriveDelete(id = 5, drivePdfFileId = null, driveSubfolderId = "folder-5", folderName = "")
         val step = advancePendingDelete(
             row = row,
             delete = { DriveDeleteOutcome.FORBIDDEN },
+            listChildren = { DriveChildrenResult.Success(emptyList()) },
             renameFolder = { _, archivedName ->
                 renames.add(archivedName)
                 true
             },
         )
-        assertEquals(listOf("[Deleted] folder-3"), renames)
+        assertEquals(listOf("[Deleted] folder-5"), renames)
         assertNull(step.row)
     }
 
     @Test
     fun `pending delete keeps row when folder archive rename fails`() = runBlocking {
         val row = PendingDriveDelete(
-            id = 4,
-            drivePdfFileId = "pdf-4",
-            driveSubfolderId = "folder-4",
+            id = 6,
+            drivePdfFileId = "pdf-6",
+            driveSubfolderId = "folder-6",
             folderName = "Folder",
         )
-        val outcomes = ArrayDeque(listOf(DriveDeleteOutcome.DELETED, DriveDeleteOutcome.FORBIDDEN))
+        val outcomes = ArrayDeque(listOf(DriveDeleteOutcome.FORBIDDEN, DriveDeleteOutcome.DELETED))
         val step = advancePendingDelete(
             row = row,
             delete = { outcomes.removeFirst() },
+            listChildren = { DriveChildrenResult.Success(emptyList()) },
             renameFolder = { _, _ -> false },
         )
         assertTrue(step.retry)
         val remaining = requireNotNull(step.row)
         assertNull(remaining.drivePdfFileId)
-        assertEquals("folder-4", remaining.driveSubfolderId)
+        assertEquals("folder-6", remaining.driveSubfolderId)
     }
 
     @Test
-    fun `pending delete keeps row with PDF cleared when folder delete retries`() = runBlocking {
-        val outcomes = ArrayDeque(listOf(DriveDeleteOutcome.DELETED, DriveDeleteOutcome.RETRY))
-        val row = PendingDriveDelete(id = 5, drivePdfFileId = "pdf-5", driveSubfolderId = "folder-5")
-        val step = advancePendingDelete(row = row, delete = { outcomes.removeFirst() })
-        assertTrue(step.retry)
-        val remaining = requireNotNull(step.row)
-        assertNull(remaining.drivePdfFileId)
-        assertEquals("folder-5", remaining.driveSubfolderId)
-        assertEquals(5L, remaining.id)
-    }
-
-    @Test
-    fun `pending delete retries PDF first without touching folder when PDF returns retry`() = runBlocking {
-        val calls = mutableListOf<String>()
-        val row = PendingDriveDelete(id = 6, drivePdfFileId = "pdf-6", driveSubfolderId = "folder-6")
-        val step = advancePendingDelete(row = row, delete = { id ->
-            calls.add(id)
-            DriveDeleteOutcome.RETRY
-        })
-        assertEquals(listOf("pdf-6"), calls)
+    fun `pending delete keeps both ids when atomic folder delete retries`() = runBlocking {
+        val row = PendingDriveDelete(id = 7, drivePdfFileId = "pdf-7", driveSubfolderId = "folder-7", folderName = "Folder")
+        val step = advancePendingDelete(
+            row = row,
+            delete = { DriveDeleteOutcome.RETRY },
+            listChildren = { DriveChildrenResult.Success(emptyList()) },
+        )
         assertTrue(step.retry)
         assertEquals(row, step.row)
     }
 
     @Test
-    fun `pending delete treats PDF 403 and folder 404 as finished`() = runBlocking {
-        val row = PendingDriveDelete(id = 7, drivePdfFileId = "pdf-7", driveSubfolderId = "folder-7")
-        val outcomes = ArrayDeque(listOf(DriveDeleteOutcome.FORBIDDEN, DriveDeleteOutcome.NOT_FOUND))
-        val step = advancePendingDelete(row = row, delete = { outcomes.removeFirst() })
+    fun `pending delete retries PDF without touching folder when PDF delete returns retry`() = runBlocking {
+        val calls = mutableListOf<String>()
+        val row = PendingDriveDelete(id = 8, drivePdfFileId = "pdf-8", driveSubfolderId = "folder-8")
+        val step = advancePendingDelete(
+            row = row,
+            delete = { id ->
+                calls.add(id)
+                DriveDeleteOutcome.RETRY
+            },
+            listChildren = { DriveChildrenResult.Forbidden },
+        )
+        assertEquals(listOf("pdf-8"), calls)
+        assertTrue(step.retry)
+        assertEquals(row, step.row)
+    }
+
+    @Test
+    fun `pending delete keeps row untouched when listChildren retries`() = runBlocking {
+        val calls = mutableListOf<String>()
+        val row = PendingDriveDelete(id = 9, drivePdfFileId = "pdf-9", driveSubfolderId = "folder-9", folderName = "Folder")
+        val step = advancePendingDelete(
+            row = row,
+            delete = { id ->
+                calls.add(id)
+                DriveDeleteOutcome.DELETED
+            },
+            listChildren = { DriveChildrenResult.Retry },
+        )
+        assertTrue(step.retry)
+        assertEquals(row, step.row)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun `pending delete treats PDF 403 as finished before archiving folder`() = runBlocking {
+        val renames = mutableListOf<String>()
+        val row = PendingDriveDelete(id = 10, drivePdfFileId = "pdf-10", driveSubfolderId = "folder-10", folderName = "Folder")
+        val step = advancePendingDelete(
+            row = row,
+            delete = { DriveDeleteOutcome.FORBIDDEN },
+            listChildren = { DriveChildrenResult.Forbidden },
+            renameFolder = { _, archivedName ->
+                renames.add(archivedName)
+                true
+            },
+        )
+        assertEquals(listOf("[Deleted] Folder"), renames)
+        assertNull(step.row)
+        assertFalse(step.retry)
+    }
+
+    @Test
+    fun `legacy root level pending delete deletes PDF directly`() = runBlocking {
+        val calls = mutableListOf<String>()
+        val row = PendingDriveDelete(id = 11, drivePdfFileId = "pdf-11", driveSubfolderId = null, folderName = "")
+        val step = advancePendingDelete(
+            row = row,
+            delete = { id ->
+                calls.add(id)
+                DriveDeleteOutcome.DELETED
+            },
+            listChildren = { error("no folder to list") },
+        )
+        assertEquals(listOf("pdf-11"), calls)
         assertNull(step.row)
         assertFalse(step.retry)
     }

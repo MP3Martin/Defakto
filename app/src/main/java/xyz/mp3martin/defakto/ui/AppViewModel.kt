@@ -31,8 +31,14 @@ import kotlinx.coroutines.withContext
 import xyz.mp3martin.defakto.data.DEFAULT_DRIVE_ROOT_FOLDER
 import xyz.mp3martin.defakto.data.DefaktoRepository
 import xyz.mp3martin.defakto.data.DrivePullOutcome
+import xyz.mp3martin.defakto.data.DrivePushResult
 import xyz.mp3martin.defakto.data.DriveTaskTracker
+import xyz.mp3martin.defakto.data.driveSyncCheckClearsStaleError
+import xyz.mp3martin.defakto.data.driveSyncCheckErrorToPersist
+import xyz.mp3martin.defakto.data.driveSyncErrorForDisplay
 import xyz.mp3martin.defakto.data.isCancellationFailure
+import xyz.mp3martin.defakto.data.isTransientNetworkFailure
+import xyz.mp3martin.defakto.data.runCatchingDrive
 import xyz.mp3martin.defakto.data.db.AppSettings
 import xyz.mp3martin.defakto.data.db.Client
 import xyz.mp3martin.defakto.data.db.Entry
@@ -227,10 +233,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val notificationsEnabled: StateFlow<Boolean> = _notificationsEnabled.asStateFlow()
 
     fun refreshSystemStates() {
+        val ctx = getApplication<Application>()
+        syncPendingRestoreFromPrefs()
+        // Reading the getter also evicts expired transient errors and notifies observers.
+        GoogleDriveAuth.lastDriveSyncError(ctx)
         viewModelScope.launch(Dispatchers.IO) {
-            val ctx = getApplication<Application>()
             _notificationsEnabled.value = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
         }
+    }
+
+    private fun syncPendingRestoreFromPrefs() {
+        _pendingRestore.value = GoogleDriveAuth.isRestorePending(getApplication())
+    }
+
+    private fun driveFailureMessage(t: Throwable, fallback: String): String =
+        driveSyncErrorForDisplay(t, strings.lang, fallback)
+
+    private fun persistDriveFailure(t: Throwable, fallback: String): String {
+        val message = driveFailureMessage(t, fallback)
+        GoogleDriveAuth.setLastDriveSyncError(
+            getApplication(),
+            message,
+            transient = isTransientNetworkFailure(t),
+        )
+        return message
     }
 
     private val _notificationPromptDenied = MutableStateFlow(false)
@@ -262,6 +288,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch {
                 checkDriveSyncNow(force = true)?.join()
                 repo.reconcileDriveState()
+                syncPendingRestoreFromPrefs()
             }
         }
     }
@@ -319,6 +346,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             refreshSystemStates()
             checkDriveSyncNow(force = true)?.join()
             repo.reconcileDriveState()
+            syncPendingRestoreFromPrefs()
         }
         viewModelScope.launch {
             val workInfoFlow = combine(
@@ -719,8 +747,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             if (!force && now - lastDriveSyncCheckAt < 30_000L) return null
             lastDriveSyncCheckAt = now
             val job = viewModelScope.launch {
+                val ctx = getApplication<Application>()
                 try {
-                    when (repo.syncFromDriveIfNewer()) {
+                    val outcome = repo.syncFromDriveIfNewer()
+                    when (outcome) {
                         DrivePullOutcome.PULLED -> {
                             _pendingRestore.value = false
                             _message.value = strings.msgSyncedFromDrive
@@ -732,13 +762,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         else -> Unit
                     }
+                    if (driveSyncCheckClearsStaleError(outcome)) {
+                        GoogleDriveAuth.clearLastDriveSyncError(ctx)
+                    }
                 } catch (e: Throwable) {
                     if (isCancellationFailure(e)) throw e
                     Log.e(DRIVE_LOG_TAG, "Drive sync check failed: ${e.message}", e)
-                    GoogleDriveAuth.setLastDriveSyncError(
-                        getApplication(),
-                        e.message?.takeIf { it.isNotBlank() } ?: strings.syncErrorTitle,
-                    )
+                    val error = driveSyncCheckErrorToPersist(e, strings.lang, strings.syncErrorTitle)
+                    if (error != null) {
+                        GoogleDriveAuth.setLastDriveSyncError(ctx, error, transient = false)
+                    }
+                } finally {
+                    syncPendingRestoreFromPrefs()
                 }
             }
             driveSyncCheckJob = job
@@ -786,14 +821,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         GoogleDriveAuth.saveAccount(ctx, email)
         if (accessToken != null) GoogleDriveAuth.saveToken(ctx, accessToken)
         viewModelScope.launch {
-            runCatching {
+            runCatchingDrive {
                 val cur = repo.currentSettings()
                 repo.saveSettings(cur.copy(googleAccountEmail = email), enqueueBackup = false)
             }.onFailure { Log.e(DRIVE_LOG_TAG, "Saving signed-in Google account failed: ${it.message}", it) }
 
             // Look for existing backups first; never create/upload to My Drive/Defakto
             // while the user still has to choose which folder to use.
-            val candidates = runCatching {
+            val candidates = runCatchingDrive {
                 withContext(Dispatchers.IO) { repo.discoverDriveBackups() }
             }.onFailure {
                 Log.e(DRIVE_LOG_TAG, "Drive backup discovery failed: ${it.message}", it)
@@ -811,9 +846,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             linkResult.onSuccess { setup ->
                 _message.value = completeRootLink(setup)
             }.onFailure {
+                if (isCancellationFailure(it)) throw it
                 Log.e(DRIVE_LOG_TAG, "Auto-linking Defakto Drive folder failed: ${it.message}", it)
-                val error = it.message?.takeIf { m -> m.isNotBlank() } ?: strings.msgLinkFailed
-                GoogleDriveAuth.setLastDriveSyncError(ctx, error)
+                val error = persistDriveFailure(it, strings.msgLinkFailed)
                 _message.value = error
             }
         }
@@ -829,21 +864,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         resetDriveBrowseState()
         _pendingRestore.value = setup.existingDbFileId != null
         if (setup.existingDbFileId != null) return strings.msgBackupFound
-        return runCatching {
-            withContext(Dispatchers.IO) { repo.pushDbNow(force = false) }
-        }.fold(
-            onSuccess = {
-                GoogleDriveAuth.setRestorePending(ctx, false)
-                GoogleDriveAuth.clearLastDriveSyncError(ctx)
-                strings.msgDriveLinked
-            },
-            onFailure = {
-                val error = it.message?.takeIf { m -> m.isNotBlank() } ?: strings.msgLinkFailed
-                GoogleDriveAuth.setLastDriveSyncError(ctx, error)
-                WorkScheduler.enqueueBackup(ctx, immediate = true)
-                strings.msgBackupFailed.format(error)
-            },
-        )
+        return try {
+            val result = runCatchingDrive {
+                withContext(Dispatchers.IO) { repo.pushDbNow(force = false) }
+            }.getOrThrow()
+            when (result) {
+                DrivePushResult.UPLOADED -> {
+                    GoogleDriveAuth.setRestorePending(ctx, false)
+                    GoogleDriveAuth.clearLastDriveSyncError(ctx)
+                    strings.msgDriveLinked
+                }
+                DrivePushResult.SKIPPED_PENDING_RESTORE -> {
+                    _pendingRestore.value = true
+                    strings.msgBackupFound
+                }
+                DrivePushResult.SKIPPED_EMPTY_LOCAL -> strings.msgBackupFailed.format(strings.syncErrorTitle)
+            }
+        } catch (e: Throwable) {
+            if (isCancellationFailure(e)) throw e
+            Log.e(DRIVE_LOG_TAG, "Initial Drive backup push failed: ${e.message}", e)
+            val error = persistDriveFailure(e, strings.msgLinkFailed)
+            WorkScheduler.enqueueBackup(ctx, immediate = true)
+            strings.msgBackupFailed.format(error)
+        } finally {
+            syncPendingRestoreFromPrefs()
+        }
     }
 
     private fun resetDriveBrowseState() {
@@ -887,8 +932,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Records a Drive failure for the inline folder-picker banner and returns the toast text. */
     private fun recordDriveFailure(t: Throwable, generic: String, format: String): String {
-        val reason = t.message?.takeIf { it.isNotBlank() }
-        Log.e(DRIVE_LOG_TAG, "Drive operation failed: ${reason ?: t.javaClass.simpleName}", t)
+        val rawReason = t.message?.takeIf { it.isNotBlank() }
+        val reason = if (isTransientNetworkFailure(t)) strings.syncMsgNetworkError else rawReason
+        Log.e(DRIVE_LOG_TAG, "Drive operation failed: ${rawReason ?: t.javaClass.simpleName}", t)
         _driveBrowseError.value = DriveBrowseError(
             message = reason ?: generic,
             driveApiDisabled = (t as? DriveApiException)?.driveApiDisabled == true,
@@ -922,7 +968,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     targetId = id
                     targetName = name
-                    drive.listChildren(id, foldersOnly = true)
+                    drive.listChildrenOrEmpty(id, foldersOnly = true)
                 }
                 val resolvedId = targetId ?: DEFAULT_DRIVE_ROOT_FOLDER
                 val resolvedName = targetName ?: DEFAULT_DRIVE_ROOT_FOLDER
@@ -950,7 +996,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.IO) {
                     val drive = repo.driveClient()
                         ?: error(if (strings.lang == "en") "You are not signed in to Google Drive" else "Nejste přihlášeni ke Google Disku")
-                    drive.listChildren(target.first, foldersOnly = true)
+                    drive.listChildrenOrEmpty(target.first, foldersOnly = true)
                 }
             }.onSuccess { _driveBrowse.value = it }
                 .onFailure { _message.value = recordDriveFailure(it, strings.msgBrowseFailed, strings.msgBrowseFailedFmt) }
@@ -989,9 +1035,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 } else completeRootLink(setup)
                 onDone?.invoke()
             }.onFailure {
-                val error = it.message?.takeIf { m -> m.isNotBlank() } ?: strings.msgLinkFailed
-                GoogleDriveAuth.setLastDriveSyncError(getApplication(), error)
-                _message.value = error
+                if (isCancellationFailure(it)) throw it
+                _message.value = persistDriveFailure(it, strings.msgLinkFailed)
             }
         }
     }
@@ -1026,7 +1071,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 if (isCancellationFailure(e)) throw e
                 Log.e(DRIVE_LOG_TAG, "Auto-restore from discovered Drive backup failed: ${e.message}", e)
                 _driveBackupChoiceBusy.value = false
-                _message.value = strings.msgRestoreFailed.format(e.message ?: e.javaClass.simpleName)
+                _message.value = strings.msgRestoreFailed.format(driveFailureMessage(e, strings.syncErrorTitle))
+            } finally {
+                syncPendingRestoreFromPrefs()
             }
         }
     }
@@ -1062,9 +1109,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     strings.msgBackupFolderUnchanged
                 } else completeRootLink(setup)
             }.onFailure {
-                val error = it.message?.takeIf { m -> m.isNotBlank() } ?: strings.msgLinkFailed
-                GoogleDriveAuth.setLastDriveSyncError(getApplication(), error)
-                _message.value = error
+                if (isCancellationFailure(it)) throw it
+                _message.value = persistDriveFailure(it, strings.msgLinkFailed)
             }
         }
     }
@@ -1077,21 +1123,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }.onSuccess { setup ->
                 _message.value = completeRootLink(setup)
             }.onFailure {
-                val error = it.message?.takeIf { m -> m.isNotBlank() } ?: strings.msgLinkFailed
-                GoogleDriveAuth.setLastDriveSyncError(getApplication(), error)
-                _message.value = error
+                if (isCancellationFailure(it)) throw it
+                _message.value = persistDriveFailure(it, strings.msgLinkFailed)
             }
         }
     }
 
     fun restoreFromDrive() {
         viewModelScope.launch {
-            runCatching { repo.restoreDbFromDrive() }
-                .onSuccess {
-                    _pendingRestore.value = false
-                    _requestRestart.value = true
-                }
-                .onFailure { _message.value = strings.msgRestoreFailed.format(it.message) }
+            try {
+                runCatchingDrive { repo.restoreDbFromDrive() }
+                    .onSuccess {
+                        _pendingRestore.value = false
+                        _requestRestart.value = true
+                    }
+                    .onFailure {
+                        _message.value = strings.msgRestoreFailed.format(driveFailureMessage(it, strings.syncErrorTitle))
+                    }
+            } finally {
+                syncPendingRestoreFromPrefs()
+            }
         }
     }
 
@@ -1101,20 +1152,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 // Manual backup always overwrites the remote copy and clears
                 // any pending-restore guard.
-                runCatching { repo.pushDbNow(force = true) }
-                    .onSuccess {
-                        GoogleDriveAuth.setRestorePending(getApplication(), false)
-                        _pendingRestore.value = false
-                        GoogleDriveAuth.clearLastDriveSyncError(getApplication())
-                        _message.value = strings.msgBackupDone
+                runCatchingDrive { repo.pushDbNow(force = true) }
+                    .onSuccess { result ->
+                        when (result) {
+                            DrivePushResult.UPLOADED -> {
+                                GoogleDriveAuth.setRestorePending(getApplication(), false)
+                                _pendingRestore.value = false
+                                GoogleDriveAuth.clearLastDriveSyncError(getApplication())
+                                _message.value = strings.msgBackupDone
+                            }
+                            else -> {
+                                syncPendingRestoreFromPrefs()
+                                _message.value = strings.msgBackupFailed.format(strings.syncErrorTitle)
+                            }
+                        }
                     }
                     .onFailure {
-                        val error = it.message?.takeIf { m -> m.isNotBlank() } ?: strings.msgLinkFailed
-                        GoogleDriveAuth.setLastDriveSyncError(getApplication(), error)
+                        val error = persistDriveFailure(it, strings.msgLinkFailed)
                         _message.value = strings.msgBackupFailed.format(error)
                     }
             } finally {
                 _manualBackupInProgress.value = false
+                syncPendingRestoreFromPrefs()
             }
         }
     }
@@ -1124,13 +1183,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val ctx = getApplication<Application>()
             GoogleDriveAuth.clearLastDriveSyncError(ctx)
-            runCatching {
+            runCatchingDrive {
                 withContext(Dispatchers.IO) { repo.enqueueDriveRetry() }
             }.onSuccess {
                 _message.value = strings.msgSyncRetryQueued
             }.onFailure {
-                GoogleDriveAuth.setLastDriveSyncError(ctx, it.message ?: strings.msgLinkFailed)
-                _message.value = it.message ?: strings.msgLinkFailed
+                _message.value = persistDriveFailure(it, strings.msgLinkFailed)
             }
         }
     }

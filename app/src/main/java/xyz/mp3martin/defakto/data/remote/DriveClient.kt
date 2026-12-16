@@ -23,6 +23,14 @@ const val DRIVE_LOG_TAG = "DefaktoDrive"
 /** Outcome of a Drive delete attempt for the offline delete queue. */
 enum class DriveDeleteOutcome { DELETED, NOT_FOUND, FORBIDDEN, RETRY }
 
+/** Result of listing the direct children of a Drive folder for safe deletion. */
+sealed class DriveChildrenResult {
+    data class Success(val children: List<DriveFile>) : DriveChildrenResult()
+    data object NotFound : DriveChildrenResult()
+    data object Forbidden : DriveChildrenResult()
+    data object Retry : DriveChildrenResult()
+}
+
 /** Structured Google Drive API error carrying HTTP status and parsed API details. */
 class DriveApiException(
     val httpCode: Int,
@@ -268,7 +276,7 @@ class DriveClient(
 
     private fun q(value: String): String = value.replace("'", "\\'")
 
-    suspend fun listChildren(folderId: String?, foldersOnly: Boolean = false): List<DriveFile> {
+    suspend fun listChildrenOrEmpty(folderId: String?, foldersOnly: Boolean = false): List<DriveFile> {
         val query = if (folderId == null) {
             "mimeType = 'application/vnd.google-apps.folder' and trashed = false and 'root' in parents"
         } else {
@@ -281,6 +289,59 @@ class DriveClient(
         val body = executeText { token -> authorized(url, token).get().build() }
         val dto = json.decodeFromString<DriveListDto>(body)
         return dto.files.map { it.toDriveFile() }
+    }
+
+    /**
+     * Lists direct children of [folderId] for safe delete classification.
+     * HTTP 404/403 are reported explicitly so callers can distinguish a gone
+     * folder from a protected folder; transient failures return [DriveChildrenResult.Retry].
+     */
+    suspend fun listChildren(folderId: String): DriveChildrenResult {
+        val query = "'${q(folderId)}' in parents and trashed = false"
+        val url = "https://www.googleapis.com/drive/v3/files" +
+            "?q=${java.net.URLEncoder.encode(query, "UTF-8")}" +
+            "&fields=files(id,name,mimeType)&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true"
+        return try {
+            withAccessToken { token ->
+                val request = authorized(url, token).get().build()
+                try {
+                    http.newCall(request).execute().use { resp ->
+                        val code = resp.code
+                        when {
+                            resp.isSuccessful -> {
+                                val body = resp.body.string()
+                                val dto = json.decodeFromString<DriveListDto>(body)
+                                DriveChildrenResult.Success(dto.files.map { it.toDriveFile() })
+                            }
+                            code == 404 -> DriveChildrenResult.NotFound
+                            code == 403 -> DriveChildrenResult.Forbidden
+                            code == 401 -> throw UnauthorizedTokenException(token)
+                            else -> {
+                                val error = buildDriveException(code, resp.body.string())
+                                Log.e(DRIVE_LOG_TAG, "Drive listChildren failed (${request.url}): ${error.message}", error)
+                                DriveChildrenResult.Retry
+                            }
+                        }
+                    }
+                } catch (e: UnauthorizedTokenException) {
+                    throw e
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    if (isCancellationFailure(e)) throw e
+                    Log.e(DRIVE_LOG_TAG, "Drive listChildren failed (folderId=$folderId)", e)
+                    DriveChildrenResult.Retry
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: DriveReauthRequiredException) {
+            throw e
+        } catch (e: Throwable) {
+            if (isCancellationFailure(e)) throw e
+            Log.e(DRIVE_LOG_TAG, "Drive listChildren failed (folderId=$folderId)", e)
+            DriveChildrenResult.Retry
+        }
     }
 
     suspend fun findByName(parentId: String, name: String): DriveFile? {

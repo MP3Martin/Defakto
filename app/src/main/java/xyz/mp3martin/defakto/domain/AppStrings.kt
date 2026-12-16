@@ -32,6 +32,7 @@ class AppStrings private constructor(val lang: String) {
     val syncMsgOffline: String get() = if (en) "You are offline. Local changes and queued deletes will sync automatically once you reconnect." else "Nyní jste offline. Místní změny a smazané soubory se automaticky synchronizují po připojení k internetu."
     val syncMsgPending: String get() = if (en) "Waiting to sync: local changes or queued deletes are not on Google Drive yet and will upload automatically." else "Čeká na synchronizaci: místní změny nebo smazané soubory ještě nejsou na Google Disku a nahrají se automaticky."
     val syncErrorTitle: String get() = if (en) "Google Drive sync failed" else "Synchronizace na Google Disk se nezdařila"
+    val syncMsgNetworkError: String get() = if (en) "Cannot reach Google Drive. Sync will retry automatically." else "Nelze se připojit k Google Disku. Synchronizace se zopakuje automaticky."
     val driveTaskCreatingFolderFmt: String get() = if (en) "Creating %s folder…" else "Vytvářím složku %s…"
     val driveTaskBackingUp: String get() = if (en) "Backing up database…" else "Zálohuji databázi…"
     val driveTaskSyncingEntryFmt: String get() = if (en) "Syncing invoice %s…" else "Synchronizuji doklad %s…"

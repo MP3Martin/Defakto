@@ -45,6 +45,34 @@ data class PendingRootCleanup(
     val oldRootName: String,
 )
 
+internal const val TRANSIENT_DRIVE_ERROR_TTL_MS = 2 * 60 * 1000L
+
+/** Detects old/raw transient network error text persisted by earlier builds. */
+internal fun looksLikeTransientDriveError(message: String): Boolean {
+    val lower = message.lowercase()
+    return listOf(
+        "unable to resolve host",
+        "unknownhostexception",
+        "sockettimeout",
+        "failed to connect",
+        "connection reset",
+        "no route to host",
+        "timed out",
+        "timeout",
+        "canceled",
+        "cancelled",
+        "interrupted",
+    ).any { it in lower }
+}
+
+/** True when a transient error is older than its display TTL and should be ignored/cleared. */
+internal fun isStaleTransientDriveError(
+    transient: Boolean,
+    errorAt: Long,
+    now: Long,
+    ttlMs: Long = TRANSIENT_DRIVE_ERROR_TTL_MS,
+): Boolean = transient && (errorAt <= 0L || now - errorAt > ttlMs)
+
 /** Holds the Google account + cached Drive access token outside the DB (prefs). */
 object GoogleDriveAuth {
     private const val TAG = "GoogleDriveAuth"
@@ -56,9 +84,13 @@ object GoogleDriveAuth {
     private const val KEY_LAST_SYNCED_REMOTE_MODIFIED_TIME = "last_synced_remote_modified_time"
     private const val KEY_LAST_SYNCED_MD5 = "last_synced_md5"
     private const val KEY_LOCAL_DIRTY_SINCE_SYNC = "local_dirty_since_sync"
+    private const val KEY_LOCAL_DIRTY_GENERATION = "local_dirty_generation"
+    private const val KEY_IN_FLIGHT_UPLOAD_MD5 = "in_flight_upload_md5"
+    private const val KEY_IN_FLIGHT_UPLOAD_GENERATION = "in_flight_upload_generation"
     private const val KEY_DEVICE_ID = "device_id"
     private const val KEY_LAST_DRIVE_SYNC_ERROR = "last_drive_sync_error"
     private const val KEY_LAST_DRIVE_SYNC_ERROR_AT = "last_drive_sync_error_at"
+    private const val KEY_LAST_DRIVE_SYNC_ERROR_TRANSIENT = "last_drive_sync_error_transient"
     private const val KEY_PENDING_CLEANUP_ROOT_ID = "pending_root_cleanup_root_id"
     private const val KEY_PENDING_CLEANUP_INVOICES_ID = "pending_root_cleanup_invoices_id"
     private const val KEY_PENDING_CLEANUP_ROOT_NAME = "pending_root_cleanup_root_name"
@@ -104,7 +136,7 @@ object GoogleDriveAuth {
         val installationId = p.getString(KEY_DEVICE_ID, null)
         val editor = p.edit().clear()
         if (!installationId.isNullOrBlank()) editor.putString(KEY_DEVICE_ID, installationId)
-        editor.apply()
+        editor.commit()
     }
 
     /** Stable installation identifier persisted once; survives sign-out. */
@@ -149,6 +181,8 @@ object GoogleDriveAuth {
             .putString(KEY_LAST_SYNCED_REMOTE_MODIFIED_TIME, modifiedTime.orEmpty())
             .putString(KEY_LAST_SYNCED_MD5, md5.orEmpty())
             .putBoolean(KEY_RESTORE_PENDING, restorePending)
+            .remove(KEY_IN_FLIGHT_UPLOAD_MD5)
+            .remove(KEY_IN_FLIGHT_UPLOAD_GENERATION)
             .commit()
     }
 
@@ -156,14 +190,57 @@ object GoogleDriveAuth {
     fun isLocalDirtySinceSync(context: Context): Boolean =
         prefs(context).getBoolean(KEY_LOCAL_DIRTY_SINCE_SYNC, false)
 
+    /** Monotonic counter incremented on every local data change, used to detect post-snapshot edits. */
+    fun localDirtyGeneration(context: Context): Long =
+        prefs(context).getLong(KEY_LOCAL_DIRTY_GENERATION, 0L)
+
+    /** Marks local data dirty and advances the persisted dirty generation synchronously. */
+    @Synchronized
+    fun markLocalDirtySinceSync(context: Context) {
+        val p = prefs(context)
+        val next = p.getLong(KEY_LOCAL_DIRTY_GENERATION, 0L) + 1L
+        p.edit()
+            .putBoolean(KEY_LOCAL_DIRTY_SINCE_SYNC, true)
+            .putLong(KEY_LOCAL_DIRTY_GENERATION, next)
+            .commit()
+    }
+
     fun setLocalDirtySinceSync(context: Context, dirty: Boolean) {
-        prefs(context).edit().putBoolean(KEY_LOCAL_DIRTY_SINCE_SYNC, dirty).apply()
+        if (dirty) {
+            markLocalDirtySinceSync(context)
+        } else {
+            prefs(context).edit().putBoolean(KEY_LOCAL_DIRTY_SINCE_SYNC, false).commit()
+        }
+    }
+
+    fun inFlightUploadMd5(context: Context): String? =
+        prefs(context).getString(KEY_IN_FLIGHT_UPLOAD_MD5, null)?.takeIf { it.isNotBlank() }
+
+    fun inFlightUploadGeneration(context: Context): Long? {
+        val p = prefs(context)
+        return if (p.contains(KEY_IN_FLIGHT_UPLOAD_GENERATION)) p.getLong(KEY_IN_FLIGHT_UPLOAD_GENERATION, 0L) else null
+    }
+
+    /** Persists the in-flight upload marker synchronously before sending defakto.db to Drive. */
+    fun setInFlightUpload(context: Context, md5: String, dirtyGeneration: Long) {
+        prefs(context).edit()
+            .putString(KEY_IN_FLIGHT_UPLOAD_MD5, md5)
+            .putLong(KEY_IN_FLIGHT_UPLOAD_GENERATION, dirtyGeneration)
+            .commit()
+    }
+
+    fun clearInFlightUpload(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_IN_FLIGHT_UPLOAD_MD5)
+            .remove(KEY_IN_FLIGHT_UPLOAD_GENERATION)
+            .commit()
     }
 
     /**
      * Durably records a successful defakto.db upload/download: new remote baseline,
-     * MD5, restore_pending=false, and optionally clears the dirty flag.
-     * Uses commit() so a process kill cannot lose the acknowledged baseline.
+     * MD5, restore_pending=false, clears in-flight upload markers, and optionally
+     * clears the dirty flag. Uses commit() so a process kill cannot lose the
+     * acknowledged baseline.
      */
     fun markDbSynced(
         context: Context,
@@ -175,15 +252,32 @@ object GoogleDriveAuth {
             .putString(KEY_LAST_SYNCED_REMOTE_MODIFIED_TIME, remoteModifiedTime.orEmpty())
             .putString(KEY_LAST_SYNCED_MD5, md5Checksum.orEmpty())
             .putBoolean(KEY_RESTORE_PENDING, false)
+            .remove(KEY_IN_FLIGHT_UPLOAD_MD5)
+            .remove(KEY_IN_FLIGHT_UPLOAD_GENERATION)
         if (clearDirty) editor.putBoolean(KEY_LOCAL_DIRTY_SINCE_SYNC, false)
         return editor.commit()
     }
 
-    /** Last human-readable Drive sync error (blank when none). */
-    fun lastDriveSyncError(context: Context): String =
-        prefs(context).getString(KEY_LAST_DRIVE_SYNC_ERROR, "").orEmpty()
+    /** Last human-readable Drive sync error (blank when none or when an old transient error expired). */
+    fun lastDriveSyncError(context: Context): String {
+        val p = prefs(context)
+        val message = p.getString(KEY_LAST_DRIVE_SYNC_ERROR, "").orEmpty()
+        if (message.isBlank()) return ""
+        val transient = p.getBoolean(KEY_LAST_DRIVE_SYNC_ERROR_TRANSIENT, false) ||
+            looksLikeTransientDriveError(message)
+        val at = p.getLong(KEY_LAST_DRIVE_SYNC_ERROR_AT, 0L)
+        if (isStaleTransientDriveError(transient, at, System.currentTimeMillis())) {
+            p.edit()
+                .putString(KEY_LAST_DRIVE_SYNC_ERROR, "")
+                .putLong(KEY_LAST_DRIVE_SYNC_ERROR_AT, 0L)
+                .putBoolean(KEY_LAST_DRIVE_SYNC_ERROR_TRANSIENT, false)
+                .apply()
+            return ""
+        }
+        return message
+    }
 
-    fun setLastDriveSyncError(context: Context, message: String?) {
+    fun setLastDriveSyncError(context: Context, message: String?, transient: Boolean = false) {
         val clean = message?.trim().orEmpty()
         // After sign-out the account is cleared; ignore late errors from
         // cancelled in-flight workers so the signed-out screen stays clean.
@@ -191,6 +285,7 @@ object GoogleDriveAuth {
         prefs(context).edit()
             .putString(KEY_LAST_DRIVE_SYNC_ERROR, clean)
             .putLong(KEY_LAST_DRIVE_SYNC_ERROR_AT, if (clean.isBlank()) 0L else System.currentTimeMillis())
+            .putBoolean(KEY_LAST_DRIVE_SYNC_ERROR_TRANSIENT, clean.isNotBlank() && transient)
             .apply()
     }
 

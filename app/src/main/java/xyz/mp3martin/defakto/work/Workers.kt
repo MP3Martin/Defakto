@@ -12,8 +12,10 @@ import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -25,8 +27,11 @@ import xyz.mp3martin.defakto.R
 import xyz.mp3martin.defakto.data.DefaktoRepository
 import xyz.mp3martin.defakto.data.DriveTaskTracker
 import xyz.mp3martin.defakto.data.isCancellationFailure
+import xyz.mp3martin.defakto.data.isTransientNetworkFailure
+import xyz.mp3martin.defakto.data.persistableWorkerDriveError
 import xyz.mp3martin.defakto.data.db.DefaktoDatabase
 import xyz.mp3martin.defakto.data.db.TaxYearStatus
+import xyz.mp3martin.defakto.data.remote.DRIVE_LOG_TAG
 import xyz.mp3martin.defakto.data.remote.DriveApiException
 import xyz.mp3martin.defakto.data.remote.DriveClient
 import xyz.mp3martin.defakto.data.remote.GoogleDriveAuth
@@ -137,11 +142,24 @@ object WorkScheduler {
             .build()
         val request = OneTimeWorkRequestBuilder<DriveDeleteWorker>()
             .setConstraints(constraints)
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             "drive_delete_queue", ExistingWorkPolicy.REPLACE, request
         )
     }
+}
+
+/** Persists only short localized error text; transient failures stay silent for early retries. */
+private fun recordWorkerDriveError(
+    ctx: Context,
+    strings: AppStrings,
+    t: Throwable,
+    fallback: String,
+    runAttemptCount: Int,
+) {
+    val message = persistableWorkerDriveError(t, strings.lang, fallback, runAttemptCount) ?: return
+    GoogleDriveAuth.setLastDriveSyncError(ctx, message, transient = isTransientNetworkFailure(t))
 }
 
 /** Uploads a consistent snapshot of defakto.db to the selected Drive root folder. */
@@ -160,7 +178,12 @@ class BackupWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
                 } catch (e: Throwable) {
                     if (isCancellationFailure(e)) throw e
                     if (e is DriveApiException && e.httpCode == 404) {
-                        runCatching { repo.healDriveRootLocked() }.getOrNull()
+                        try {
+                            repo.healDriveRootLocked()
+                        } catch (healError: Throwable) {
+                            if (isCancellationFailure(healError)) throw healError
+                            android.util.Log.e(DRIVE_LOG_TAG, "Healing Drive root after 404 failed", healError)
+                        }
                         val healed = repo.prepareBackupSnapshotLocked()
                         if (healed != null) {
                             try {
@@ -168,12 +191,12 @@ class BackupWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
                                 return@withDriveSyncLock Result.success()
                             } catch (e2: Throwable) {
                                 if (isCancellationFailure(e2)) throw e2
-                                GoogleDriveAuth.setLastDriveSyncError(ctx, e2.message ?: "Backup failed")
+                                recordWorkerDriveError(ctx, strings, e2, strings.syncMsgError, runAttemptCount)
                                 return@withDriveSyncLock Result.retry()
                             }
                         }
                     }
-                    GoogleDriveAuth.setLastDriveSyncError(ctx, e.message ?: "Backup failed")
+                    recordWorkerDriveError(ctx, strings, e, strings.syncMsgError, runAttemptCount)
                     Result.retry()
                 }
             }
@@ -185,6 +208,20 @@ class BackupWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
 
 /** Processes the persisted PDF-first Drive delete queue; retries until empty. */
 class DriveDeleteWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        val ctx = applicationContext
+        NotificationChannels.ensure(ctx)
+        val strings = AppStrings.forLanguage(DefaktoRepository(ctx).currentSettings().appLanguage)
+        val notification = NotificationCompat.Builder(ctx, NotificationChannels.SYNC)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Defakto")
+            .setContentText(strings.driveTaskCleaningDeleted)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+        return ForegroundInfo(DRIVE_DELETE_NOTIFICATION_ID, notification)
+    }
+
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val ctx = applicationContext
         val repo = DefaktoRepository(ctx)
@@ -192,21 +229,31 @@ class DriveDeleteWorker(appContext: Context, params: WorkerParameters) : Corouti
         val taskId = DriveTaskTracker.start(strings.driveTaskCleaningDeleted)
         try {
             try {
-                if (repo.flushPendingDriveDeletes()) {
+                val outcome = repo.flushPendingDriveDeletesOutcome()
+                if (outcome.done) {
                     GoogleDriveAuth.clearLastDriveSyncError(ctx)
                     Result.success()
                 } else {
-                    GoogleDriveAuth.setLastDriveSyncError(ctx, "Drive delete queue retry pending")
+                    val error = outcome.lastError
+                    if (error != null) {
+                        recordWorkerDriveError(ctx, strings, error, strings.syncMsgError, runAttemptCount)
+                    } else if (runAttemptCount >= 3) {
+                        GoogleDriveAuth.setLastDriveSyncError(ctx, strings.syncMsgError)
+                    }
                     Result.retry()
                 }
             } catch (e: Throwable) {
                 if (isCancellationFailure(e)) throw e
-                GoogleDriveAuth.setLastDriveSyncError(ctx, e.message ?: "Drive delete failed")
+                recordWorkerDriveError(ctx, strings, e, strings.syncMsgError, runAttemptCount)
                 Result.retry()
             }
         } finally {
             DriveTaskTracker.finish(taskId)
         }
+    }
+
+    private companion object {
+        const val DRIVE_DELETE_NOTIFICATION_ID = 9101
     }
 }
 
@@ -237,7 +284,8 @@ class PdfSyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
             }
         } catch (e: Throwable) {
             if (isCancellationFailure(e)) throw e
-            GoogleDriveAuth.setLastDriveSyncError(ctx, e.message ?: "PDF sync failed")
+            val strings = AppStrings.forLanguage(DefaktoRepository(ctx).currentSettings().appLanguage)
+            recordWorkerDriveError(ctx, strings, e, strings.syncMsgError, runAttemptCount)
             Result.retry()
         }
     }

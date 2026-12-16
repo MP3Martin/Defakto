@@ -4,11 +4,14 @@ import android.content.Context
 import android.util.Log
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -27,7 +30,10 @@ import xyz.mp3martin.defakto.data.pdf.InvoicePdfData
 import xyz.mp3martin.defakto.data.remote.DRIVE_LOG_TAG
 import xyz.mp3martin.defakto.data.remote.DriveApiException
 import xyz.mp3martin.defakto.data.remote.DriveBackupCandidate
+import xyz.mp3martin.defakto.data.remote.DriveChildrenResult
 import xyz.mp3martin.defakto.data.remote.DriveClient
+import xyz.mp3martin.defakto.data.remote.DriveReauthRequiredException
+import xyz.mp3martin.defakto.data.remote.looksLikeTransientDriveError
 import xyz.mp3martin.defakto.data.remote.DriveDeleteOutcome
 import xyz.mp3martin.defakto.data.remote.DriveFile
 import xyz.mp3martin.defakto.data.remote.GoogleDriveAuth
@@ -42,8 +48,19 @@ import java.security.MessageDigest
 import java.time.LocalDate
 import java.util.UUID
 
+private val immediateDriveDeleteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
 /** Outcome of [DefaktoRepository.syncFromDriveIfNewer]. */
 enum class DrivePullOutcome { IDLE, BASELINE_INITIALIZED, PULLED, CONFLICT }
+
+/** Result of `pushDbNow()`: whether defakto.db was actually uploaded or safely skipped. */
+enum class DrivePushResult { UPLOADED, SKIPPED_PENDING_RESTORE, SKIPPED_EMPTY_LOCAL }
+
+/** Outcome of processing the offline Drive delete queue. */
+internal data class DriveDeleteFlushOutcome(
+    val done: Boolean,
+    val lastError: Throwable? = null,
+)
 
 /** Result of deciding how to reconcile a remote defakto.db against local state. */
 internal data class DriveSyncPlan(
@@ -52,7 +69,127 @@ internal data class DriveSyncPlan(
     val clearDirty: Boolean = false,
     val setRestorePending: Boolean = false,
     val pullRemote: Boolean = false,
+    val enqueueBackup: Boolean = false,
 )
+
+/** True for transient DNS/socket/HTTP failures that should not become sticky user-visible errors. */
+internal fun isTransientNetworkFailure(t: Throwable): Boolean {
+    var current: Throwable? = t
+    while (current != null) {
+        when (current) {
+            is java.net.UnknownHostException -> return true
+            is java.net.SocketTimeoutException -> return true
+            is java.net.ConnectException -> return true
+            is java.net.NoRouteToHostException -> return true
+            is java.io.InterruptedIOException -> return true
+            is java.net.SocketException -> return true
+            is DriveApiException -> if (current.httpCode == 429 || current.httpCode == 500 ||
+                current.httpCode == 502 || current.httpCode == 503 || current.httpCode == 504
+            ) return true
+        }
+        current = current.cause
+    }
+    return false
+}
+
+/** Short localized text for display; raw DNS/socket exception text is never exposed. */
+internal fun driveSyncErrorForDisplay(t: Throwable, language: String, fallback: String): String {
+    val strings = AppStrings.forLanguage(language)
+    return when {
+        t is DriveReauthRequiredException -> t.message?.takeIf { it.isNotBlank() } ?: fallback
+        isTransientNetworkFailure(t) -> strings.syncMsgNetworkError
+        t is DriveApiException -> t.message?.takeIf { it.isNotBlank() } ?: fallback
+        else -> fallback
+    }
+}
+
+/** Sanitizes a persisted legacy/raw error message for Drive settings display. */
+internal fun displayDriveSyncError(message: String, language: String, fallback: String): String {
+    val clean = message.trim()
+    return when {
+        clean.isBlank() -> fallback
+        looksLikeTransientDriveError(clean) -> AppStrings.forLanguage(language).syncMsgNetworkError
+        else -> clean
+    }
+}
+
+/** Error text to persist after a foreground sync check; transient/cancellation errors stay silent. */
+internal fun driveSyncCheckErrorToPersist(t: Throwable, language: String, fallback: String): String? {
+    if (isCancellationFailure(t) || isTransientNetworkFailure(t)) return null
+    return driveSyncErrorForDisplay(t, language, fallback)
+}
+
+/** A successful IDLE Drive contact clears any stale sync error banner. */
+internal fun driveSyncCheckClearsStaleError(outcome: DrivePullOutcome): Boolean =
+    outcome == DrivePullOutcome.IDLE
+
+/** Worker error text policy: transient failures stay silent until repeated attempts. */
+internal fun persistableWorkerDriveError(
+    t: Throwable,
+    language: String,
+    fallback: String,
+    runAttemptCount: Int,
+    transientThreshold: Int = 3,
+): String? {
+    if (isCancellationFailure(t)) return null
+    if (isTransientNetworkFailure(t) && runAttemptCount < transientThreshold) return null
+    return driveSyncErrorForDisplay(t, language, fallback)
+}
+
+/** Like runCatching, but always rethrows coroutine cancellation / OkHttp Canceled failures. */
+internal suspend fun <T> runCatchingDrive(block: suspend () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (e: Throwable) {
+        if (isCancellationFailure(e)) throw e
+        Result.failure(e)
+    }
+
+/** Automated root healing must never turn an existing defakto.db into a restore prompt. */
+internal fun shouldSetRestorePendingOnRootSetup(allowRestorePrompt: Boolean, existingDb: Boolean): Boolean =
+    allowRestorePrompt && existingDb
+
+internal fun effectiveJobItemsForPromotion(
+    jobItems: List<InvoiceItem>,
+    isVatPayer: Boolean,
+    defaultVatRatePercent: Int,
+): List<InvoiceItem> = if (isVatPayer) {
+    jobItems.map { if (it.vatRatePercent == 0) it.copy(vatRatePercent = defaultVatRatePercent) else it }
+} else {
+    jobItems
+}
+
+internal suspend fun replacePromotedInvoiceItems(
+    entryId: String,
+    items: List<InvoiceItem>,
+    deleteForEntry: suspend (String) -> Unit,
+    upsertAll: suspend (List<InvoiceItem>) -> Unit,
+) {
+    deleteForEntry(entryId)
+    upsertAll(items)
+}
+
+internal fun pendingDriveDeleteFromEntrySnapshot(
+    staleEntry: Entry,
+    latestEntry: Entry?,
+): PendingDriveDelete? {
+    fun prefer(latest: String?, stale: String?): String? =
+        latest?.takeIf { it.isNotBlank() } ?: stale?.takeIf { it.isNotBlank() }
+
+    val pdfFileId = prefer(latestEntry?.drivePdfFileId, staleEntry.drivePdfFileId)
+    val subfolderId = prefer(latestEntry?.driveSubfolderId, staleEntry.driveSubfolderId)
+    if (pdfFileId == null && subfolderId == null) return null
+    return PendingDriveDelete(
+        drivePdfFileId = pdfFileId,
+        driveSubfolderId = subfolderId,
+        folderName = prefer(latestEntry?.driveSubfolderName, staleEntry.driveSubfolderName).orEmpty(),
+    )
+}
+
+internal fun pendingDeleteFlushWithoutDriveResult(
+    rows: List<PendingDriveDelete>,
+    accountEmail: String?,
+): Boolean = if (rows.isEmpty()) true else accountEmail.isNullOrBlank()
 
 internal fun md5Hex(bytes: ByteArray): String {
     val digest = MessageDigest.getInstance("MD5").digest(bytes)
@@ -88,6 +225,9 @@ internal fun planDriveSync(
     remoteLocalRevision: String?,
     currentLocalRevision: Long,
     snapshotRevision: Long,
+    inFlightUploadMd5: String? = null,
+    inFlightUploadGeneration: Long? = null,
+    currentDirtyGeneration: Long = 0L,
 ): DriveSyncPlan {
     val contentMatchesLocal =
         (remoteMd5 != null && remoteMd5.equals(localMd5, ignoreCase = true)) ||
@@ -95,6 +235,22 @@ internal fun planDriveSync(
                 remoteDeviceId == localDeviceId &&
                 remoteLocalRevision == currentLocalRevision.toString())
     val clearDirty = localDirty && currentLocalRevision == snapshotRevision
+    val remoteNewer = lastSynced.isBlank() || isRemoteNewerTimestamp(remoteModified, lastSynced)
+    val interruptedOwnUpload = remoteNewer &&
+        !inFlightUploadMd5.isNullOrBlank() &&
+        remoteMd5 != null &&
+        remoteMd5.equals(inFlightUploadMd5, ignoreCase = true)
+
+    if (interruptedOwnUpload) {
+        val generationMatches =
+            inFlightUploadGeneration != null && currentDirtyGeneration == inFlightUploadGeneration
+        return DriveSyncPlan(
+            outcome = DrivePullOutcome.IDLE,
+            persistBaseline = true,
+            clearDirty = localDirty && generationMatches,
+            enqueueBackup = localDirty && !generationMatches,
+        )
+    }
 
     if (restorePending) {
         return if (contentMatchesLocal) {
@@ -121,7 +277,7 @@ internal fun planDriveSync(
             else -> DriveSyncPlan(outcome = DrivePullOutcome.IDLE)
         }
     }
-    if (!isRemoteNewerTimestamp(remoteModified, lastSynced)) {
+    if (!remoteNewer) {
         return DriveSyncPlan(outcome = DrivePullOutcome.IDLE)
     }
     return when {
@@ -217,6 +373,10 @@ internal suspend fun reconcileRemoteSync(
     persistBaseline: suspend (modifiedTime: String, md5: String?, clearDirty: Boolean) -> Unit,
     setRestorePending: suspend (Boolean) -> Unit,
     pullRemote: suspend () -> Unit,
+    inFlightUploadMd5: String? = null,
+    inFlightUploadGeneration: Long? = null,
+    currentDirtyGeneration: Long = 0L,
+    enqueueBackup: suspend () -> Unit = {},
 ): DrivePullOutcome {
     val remote = fetchRemote() ?: return DrivePullOutcome.IDLE
     val remoteModified = remote.modifiedTime?.takeIf { it.isNotBlank() } ?: return DrivePullOutcome.IDLE
@@ -235,12 +395,18 @@ internal suspend fun reconcileRemoteSync(
         remoteLocalRevision = remote.appProperties["localRevision"],
         currentLocalRevision = currentRevision,
         snapshotRevision = snapshotRevision,
+        inFlightUploadMd5 = inFlightUploadMd5,
+        inFlightUploadGeneration = inFlightUploadGeneration,
+        currentDirtyGeneration = currentDirtyGeneration,
     )
     if (plan.persistBaseline) {
         persistBaseline(remoteModified, remote.md5Checksum, plan.clearDirty)
     }
     if (plan.setRestorePending) {
         setRestorePending(true)
+    }
+    if (plan.enqueueBackup) {
+        enqueueBackup()
     }
     if (plan.pullRemote) {
         pullRemote()
@@ -465,44 +631,95 @@ internal suspend fun nextDeletedFolderName(
     }
 }
 
+/** Expected invoice PDF name from the Drive subfolder's `date_displayNumber[_client]` name. */
+internal fun expectedInvoicePdfFileName(folderName: String): String? {
+    val parts = folderName.split('_')
+    if (parts.size < 2 || parts[0].isBlank()) return null
+    val displayNumber = parts[1].takeIf { it.isNotBlank() } ?: return null
+    return "$displayNumber.pdf"
+}
+
 /**
- * PDF-first delete state machine. HTTP 2xx/404/403 outcomes count as finished;
- * a 403 on a folder renames it to a "[Deleted ...]" archive name instead of
- * deleting user files. RETRY keeps the row for a later attempt.
+ * ls-first delete state machine. When a subfolder exists, list its children:
+ * - only the invoice PDF (or empty): delete the folder atomically in one call;
+ * - user-added files or 403 on listing: delete the PDF with a Room checkpoint,
+ *   then archive the folder as "[Deleted] ..." so user files are preserved;
+ * - 403 on direct folder delete: delete the PDF, then archive the folder;
+ * - 404 on listing: folder and PDF are already gone;
+ * - RETRY keeps the row queued without deleting anything.
+ * A blank subfolder id (legacy root-level PDF) deletes just the PDF.
  */
 internal suspend fun advancePendingDelete(
     row: PendingDriveDelete,
     delete: suspend (String) -> DriveDeleteOutcome,
+    listChildren: suspend (String) -> DriveChildrenResult,
+    checkpoint: suspend (PendingDriveDelete) -> Unit = {},
     archivedNameExists: suspend (String) -> Boolean = { false },
     renameFolder: suspend (String, String) -> Boolean = { _, _ -> true },
 ): PendingDeleteStep {
     var current = row
-    val pdfId = current.drivePdfFileId?.takeIf { it.isNotBlank() }
-    if (pdfId != null) {
-        when (delete(pdfId)) {
-            DriveDeleteOutcome.RETRY -> return PendingDeleteStep(current, retry = true)
-            DriveDeleteOutcome.DELETED, DriveDeleteOutcome.NOT_FOUND, DriveDeleteOutcome.FORBIDDEN ->
+
+    suspend fun deletePdfAndCheckpoint(): PendingDeleteStep? {
+        val pdfId = current.drivePdfFileId?.takeIf { it.isNotBlank() } ?: return null
+        return when (delete(pdfId)) {
+            DriveDeleteOutcome.RETRY -> PendingDeleteStep(current, retry = true)
+            DriveDeleteOutcome.DELETED, DriveDeleteOutcome.NOT_FOUND, DriveDeleteOutcome.FORBIDDEN -> {
                 current = current.copy(drivePdfFileId = null)
+                checkpoint(current)
+                null
+            }
         }
     }
+
+    suspend fun archiveFolder(folderId: String): Boolean {
+        val baseName = current.folderName.ifBlank { folderId }
+        val archivedName = nextDeletedFolderName(baseName, archivedNameExists)
+        return try {
+            renameFolder(folderId, archivedName)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            false
+        }
+    }
+
     val folderId = current.driveSubfolderId?.takeIf { it.isNotBlank() }
-    if (folderId != null) {
-        when (delete(folderId)) {
-            DriveDeleteOutcome.RETRY -> return PendingDeleteStep(current, retry = true)
-            DriveDeleteOutcome.DELETED, DriveDeleteOutcome.NOT_FOUND ->
+    if (folderId == null) {
+        deletePdfAndCheckpoint()?.let { return it }
+    } else {
+        when (val listing = listChildren(folderId)) {
+            DriveChildrenResult.NotFound -> {
+                current = current.copy(drivePdfFileId = null, driveSubfolderId = null)
+            }
+            DriveChildrenResult.Retry -> return PendingDeleteStep(current, retry = true)
+            DriveChildrenResult.Forbidden -> {
+                deletePdfAndCheckpoint()?.let { return it }
+                if (!archiveFolder(folderId)) return PendingDeleteStep(current, retry = true)
                 current = current.copy(driveSubfolderId = null)
-            DriveDeleteOutcome.FORBIDDEN -> {
-                val baseName = current.folderName.ifBlank { folderId }
-                val archivedName = nextDeletedFolderName(baseName, archivedNameExists)
-                val renamed = try {
-                    renameFolder(folderId, archivedName)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    false
+            }
+            is DriveChildrenResult.Success -> {
+                val expectedPdfName = expectedInvoicePdfFileName(current.folderName)
+                val pdfId = current.drivePdfFileId?.takeIf { it.isNotBlank() }
+                val onlyInvoicePdfChildren = listing.children.all { child ->
+                    child.id == pdfId ||
+                        (!child.isFolder && expectedPdfName != null && child.name == expectedPdfName)
                 }
-                if (!renamed) return PendingDeleteStep(current, retry = true)
-                current = current.copy(driveSubfolderId = null)
+                if (onlyInvoicePdfChildren) {
+                    when (delete(folderId)) {
+                        DriveDeleteOutcome.RETRY -> return PendingDeleteStep(current, retry = true)
+                        DriveDeleteOutcome.DELETED, DriveDeleteOutcome.NOT_FOUND ->
+                            current = current.copy(drivePdfFileId = null, driveSubfolderId = null)
+                        DriveDeleteOutcome.FORBIDDEN -> {
+                            deletePdfAndCheckpoint()?.let { return it }
+                            if (!archiveFolder(folderId)) return PendingDeleteStep(current, retry = true)
+                            current = current.copy(driveSubfolderId = null)
+                        }
+                    }
+                } else {
+                    deletePdfAndCheckpoint()?.let { return it }
+                    if (!archiveFolder(folderId)) return PendingDeleteStep(current, retry = true)
+                    current = current.copy(driveSubfolderId = null)
+                }
             }
         }
     }
@@ -689,7 +906,7 @@ class DefaktoRepository(private val appContext: Context) {
 
     /** Marks the local DB dirty since the last successful Drive upload/pull. */
     private fun markLocalDirty() {
-        GoogleDriveAuth.setLocalDirtySinceSync(appContext, true)
+        GoogleDriveAuth.markLocalDirtySinceSync(appContext)
     }
 
     /** Every user-data write marks the DB dirty; linked accounts also queue a backup upload. */
@@ -834,9 +1051,11 @@ class DefaktoRepository(private val appContext: Context) {
         val display = Numbering.formatInvoiceNumber(settings.invoiceNumberFormat, job.issueDate.year, seq)
         // For VAT payers, give items without a rate the default rate and recompute totals.
         val jobItems = itemDao.listForEntry(job.id)
-        val effectiveItems = if (settings.isVatPayer) {
-            jobItems.map { if (it.vatRatePercent == 0) it.copy(vatRatePercent = settings.defaultVatRatePercent) else it }
-        } else jobItems
+        val effectiveItems = effectiveJobItemsForPromotion(
+            jobItems = jobItems,
+            isVatPayer = settings.isVatPayer,
+            defaultVatRatePercent = settings.defaultVatRatePercent,
+        )
         val breakdown = xyz.mp3martin.defakto.domain.VatCalculator.breakdown(
             effectiveItems.map { it.lineTotalHalere to if (settings.isVatPayer) it.vatRatePercent else 0 },
             settings.isVatPayer,
@@ -865,10 +1084,12 @@ class DefaktoRepository(private val appContext: Context) {
                 )
             }
             entryDao.upsert(promoted)
-            if (settings.isVatPayer && effectiveItems.any { it.vatRatePercent != 0 }) {
-                itemDao.deleteForEntry(promoted.id)
-                itemDao.upsertAll(effectiveItems)
-            }
+            replacePromotedInvoiceItems(
+                entryId = promoted.id,
+                items = effectiveItems,
+                deleteForEntry = itemDao::deleteForEntry,
+                upsertAll = itemDao::upsertAll,
+            )
         }
         settingsDao.bumpRevision()
         onLocalDataChanged()
@@ -926,6 +1147,7 @@ class DefaktoRepository(private val appContext: Context) {
         val rootId: String,
         val drive: DriveClient,
         val snapshotRevision: Long,
+        val dirtyGeneration: Long,
         val bytes: ByteArray,
         val md5: String,
     )
@@ -993,7 +1215,11 @@ class DefaktoRepository(private val appContext: Context) {
         }
     }
 
-    private suspend fun setupRootFolder(rootId: String, rootName: String): RootSetup = withContext(Dispatchers.IO) {
+    private suspend fun setupRootFolder(
+        rootId: String,
+        rootName: String,
+        allowRestorePrompt: Boolean = true,
+    ): RootSetup = withContext(Dispatchers.IO) {
         val drive = driveClient() ?: error("Nejste přihlášeni ke Google Disku")
         val invoices = drive.ensureFolder(DriveClient.INVOICES_FOLDER, rootId)
         val existingDb = drive.findByName(rootId, DriveClient.DB_NAME)
@@ -1002,7 +1228,7 @@ class DefaktoRepository(private val appContext: Context) {
             appContext,
             modifiedTime = existingDb?.modifiedTime,
             md5 = existingDb?.md5Checksum,
-            restorePending = existingDb != null,
+            restorePending = shouldSetRestorePendingOnRootSetup(allowRestorePrompt, existingDb != null),
         )
         touchSettings {
             it.copy(driveRootFolderId = rootId, driveRootFolderName = rootName, driveInvoicesFolderId = invoices.id)
@@ -1093,7 +1319,7 @@ class DefaktoRepository(private val appContext: Context) {
         val drive = driveClient() ?: return
         val rootName = settings.driveRootFolderName.orEmpty().ifBlank { DEFAULT_DRIVE_ROOT_FOLDER }
         val folder = drive.findByName("root", rootName) ?: drive.createFolder(rootName, "root")
-        setupRootFolder(folder.id, folder.name.ifBlank { rootName })
+        setupRootFolder(folder.id, folder.name.ifBlank { rootName }, allowRestorePrompt = false)
     }
 
     /** Recreates/re-links the default Drive root when it was deleted on Drive. */
@@ -1101,7 +1327,7 @@ class DefaktoRepository(private val appContext: Context) {
         driveSyncMutex.withLock { healDriveRootLocked() }
     }
 
-    suspend fun pushDbNow(force: Boolean = false): Unit = withContext(Dispatchers.IO) {
+    suspend fun pushDbNow(force: Boolean = false): DrivePushResult = withContext(Dispatchers.IO) {
         driveSyncMutex.withLock {
             val strings = AppStrings.forLanguage(currentSettings().appLanguage)
             val taskId = DriveTaskTracker.start(strings.driveTaskBackingUp)
@@ -1113,28 +1339,35 @@ class DefaktoRepository(private val appContext: Context) {
                 if (!force && existing != null) {
                     val freshEmpty = !settings.onboarded ||
                         (entryDao.count() == 0 && settings.name.isBlank())
-                    if (GoogleDriveAuth.isRestorePending(appContext) || freshEmpty) {
-                        // Never silently overwrite a remote backup from a pending-restore
-                        // or brand-new empty local DB; explicit user confirmation (force)
-                        // or a restore must happen first.
-                        return@withLock
+                    if (GoogleDriveAuth.isRestorePending(appContext)) {
+                        return@withLock DrivePushResult.SKIPPED_PENDING_RESTORE
+                    }
+                    if (freshEmpty) {
+                        // Never silently overwrite a remote backup from a brand-new
+                        // empty local DB without explicit user confirmation (force).
+                        return@withLock DrivePushResult.SKIPPED_EMPTY_LOCAL
                     }
                 }
                 val snapshotRevision = currentSettings().localRevision
+                val snapshotDirtyGeneration = GoogleDriveAuth.localDirtyGeneration(appContext)
                 val bytes = snapshotDbBytes("defakto.db")
+                val snapshotMd5 = md5Hex(bytes)
+                GoogleDriveAuth.setInFlightUpload(appContext, snapshotMd5, snapshotDirtyGeneration)
                 val uploaded = uploadDbBytes(drive, existing?.id, bytes, rootId, snapshotRevision)
-                settingsDao.setLastSyncedAt(System.currentTimeMillis())
-                // Only clear the dirty flag when nothing changed after the snapshot;
-                // a write during the upload stays dirty and queues its own backup.
+                // Persist the SharedPrefs baseline synchronously before the Room
+                // lastSyncedAt write so the DB timestamp can never run ahead.
                 val revisionAfter = currentSettings().localRevision
+                val generationAfter = GoogleDriveAuth.localDirtyGeneration(appContext)
                 GoogleDriveAuth.markDbSynced(
                     appContext,
                     uploaded.modifiedTime,
                     uploaded.md5Checksum,
-                    clearDirty = revisionAfter == snapshotRevision,
+                    clearDirty = revisionAfter == snapshotRevision && generationAfter == snapshotDirtyGeneration,
                 )
+                settingsDao.setLastSyncedAt(System.currentTimeMillis())
                 GoogleDriveAuth.clearLastDriveSyncError(appContext)
                 finishPendingRootCleanupLocked()
+                DrivePushResult.UPLOADED
             } finally {
                 DriveTaskTracker.finish(taskId)
             }
@@ -1176,7 +1409,7 @@ class DefaktoRepository(private val appContext: Context) {
         }
         if (!hasMissingLinks) return false
         val drive = driveClient() ?: return false
-        val remoteFolders = drive.listChildren(invoicesId, foldersOnly = true)
+        val remoteFolders = drive.listChildrenOrEmpty(invoicesId, foldersOnly = true)
         val remoteFolderByName = remoteFolders.associateBy { it.name }
         val remoteFolderIds = remoteFolders.map { it.id }.toSet()
         var changed = false
@@ -1201,7 +1434,7 @@ class DefaktoRepository(private val appContext: Context) {
             }
             val folderId = current.driveSubfolderId?.takeIf { it.isNotBlank() }
             if (current.isInvoice && current.drivePdfFileId.isNullOrBlank() && folderId != null) {
-                val pdf = runCatching { drive.findByName(folderId, "${current.displayNumber}.pdf") }.getOrNull()
+                val pdf = runCatchingDrive { drive.findByName(folderId, "${current.displayNumber}.pdf") }.getOrNull()
                 if (pdf != null && !pdf.isFolder && entryDao.countByDrivePdfFileId(pdf.id, current.id) == 0) {
                     current = current.copy(drivePdfFileId = pdf.id)
                 }
@@ -1225,7 +1458,7 @@ class DefaktoRepository(private val appContext: Context) {
         if (settings.driveRootFolderId.isNullOrBlank() ||
             GoogleDriveAuth.accountEmail(appContext).isNullOrBlank()
         ) return@withContext
-        val linkedExisting = runCatching {
+        val linkedExisting = runCatchingDrive {
             driveSyncMutex.withLock { reconcileRestoredInvoiceLinksLocked() }
         }.onFailure {
             Log.e(DRIVE_LOG_TAG, "Reconciling restored Drive files failed: ${it.message}", it)
@@ -1268,6 +1501,7 @@ class DefaktoRepository(private val appContext: Context) {
         if (GoogleDriveAuth.isRestorePending(appContext)) return null
         val drive = driveClient() ?: return null
         val snapshotRevision = db.settingsDao().get()?.localRevision ?: settings.localRevision
+        val dirtyGeneration = GoogleDriveAuth.localDirtyGeneration(appContext)
         val bytes = snapshotDbBytes("defakto.db")
         return PreparedBackup(
             db = db,
@@ -1275,6 +1509,7 @@ class DefaktoRepository(private val appContext: Context) {
             rootId = rootId,
             drive = drive,
             snapshotRevision = snapshotRevision,
+            dirtyGeneration = dirtyGeneration,
             bytes = bytes,
             md5 = md5Hex(bytes),
         )
@@ -1291,6 +1526,7 @@ class DefaktoRepository(private val appContext: Context) {
      */
     internal suspend fun uploadBackupLocked(prepared: PreparedBackup): DriveFile {
         val existing = prepared.drive.findByName(prepared.rootId, DriveClient.DB_NAME)
+        GoogleDriveAuth.setInFlightUpload(appContext, prepared.md5, prepared.dirtyGeneration)
         val uploaded = uploadDbBytes(
             drive = prepared.drive,
             existingFileId = existing?.id,
@@ -1298,14 +1534,17 @@ class DefaktoRepository(private val appContext: Context) {
             rootId = prepared.rootId,
             snapshotRevision = prepared.snapshotRevision,
         )
-        prepared.db.settingsDao().setLastSyncedAt(System.currentTimeMillis())
+        // Persist the SharedPrefs baseline synchronously before the Room
+        // lastSyncedAt write so the DB timestamp can never run ahead.
         val revisionAfter = prepared.db.settingsDao().get()?.localRevision ?: prepared.snapshotRevision
+        val generationAfter = GoogleDriveAuth.localDirtyGeneration(appContext)
         GoogleDriveAuth.markDbSynced(
             appContext,
             uploaded.modifiedTime,
             uploaded.md5Checksum,
-            clearDirty = revisionAfter == prepared.snapshotRevision,
+            clearDirty = revisionAfter == prepared.snapshotRevision && generationAfter == prepared.dirtyGeneration,
         )
+        prepared.db.settingsDao().setLastSyncedAt(System.currentTimeMillis())
         GoogleDriveAuth.clearLastDriveSyncError(appContext)
         finishPendingRootCleanupLocked()
         return uploaded
@@ -1317,6 +1556,7 @@ class DefaktoRepository(private val appContext: Context) {
     }
 
     private suspend fun restoreDbFromDriveLocked() {
+        GoogleDriveAuth.clearInFlightUpload(appContext)
         val strings = AppStrings.forLanguage(currentSettings().appLanguage)
         val taskId = DriveTaskTracker.start(strings.driveTaskRestoringDatabase)
         try {
@@ -1405,6 +1645,10 @@ class DefaktoRepository(private val appContext: Context) {
                 },
                 setRestorePending = { GoogleDriveAuth.setRestorePending(appContext, it) },
                 pullRemote = { restoreDbFromDriveLocked() },
+                inFlightUploadMd5 = GoogleDriveAuth.inFlightUploadMd5(appContext),
+                inFlightUploadGeneration = GoogleDriveAuth.inFlightUploadGeneration(appContext),
+                currentDirtyGeneration = GoogleDriveAuth.localDirtyGeneration(appContext),
+                enqueueBackup = { WorkScheduler.enqueueBackup(appContext, immediate = true) },
             )
         }
     }
@@ -1415,31 +1659,51 @@ class DefaktoRepository(private val appContext: Context) {
         return DefaktoDatabase.snapshotFile(appContext, dest)
     }
 
+    private fun scheduleImmediateDriveDeleteFlush() {
+        immediateDriveDeleteScope.launch {
+            runCatching { flushPendingDriveDeletes() }
+                .onFailure { if (!isCancellationFailure(it)) Log.e(DRIVE_LOG_TAG, "Immediate Drive delete flush failed: ${it.message}", it) }
+        }
+    }
+
     /**
      * Processes queued Drive deletions under a process-wide mutex (PDF first,
      * then subfolder; non-empty folders returning 403 are archived as
      * "[Deleted] name"). Returns true when no row needs an immediate retry.
      */
-    suspend fun flushPendingDriveDeletes(): Boolean = withContext(Dispatchers.IO) {
-        val done = driveSyncMutex.withLock { flushPendingDriveDeletesLocked() }
-        if (done) GoogleDriveAuth.clearLastDriveSyncError(appContext)
-        done
+    suspend fun flushPendingDriveDeletes(): Boolean = flushPendingDriveDeletesOutcome().done
+
+    internal suspend fun flushPendingDriveDeletesOutcome(): DriveDeleteFlushOutcome = withContext(Dispatchers.IO) {
+        val outcome = driveSyncMutex.withLock { flushPendingDriveDeletesLockedWithOutcome() }
+        if (outcome.done) GoogleDriveAuth.clearLastDriveSyncError(appContext)
+        outcome
     }
 
-    private suspend fun flushPendingDriveDeletesLocked(): Boolean {
+    private suspend fun flushPendingDriveDeletesLocked(): Boolean =
+        flushPendingDriveDeletesLockedWithOutcome().done
+
+    private suspend fun flushPendingDriveDeletesLockedWithOutcome(): DriveDeleteFlushOutcome {
         val rows = pendingDriveDeleteDao.getAll()
-        if (rows.isEmpty()) return true
-        val drive = driveClient() ?: return true
+        if (rows.isEmpty()) return DriveDeleteFlushOutcome(done = true)
+        val drive = driveClient() ?: return DriveDeleteFlushOutcome(
+            done = pendingDeleteFlushWithoutDriveResult(
+                rows = rows,
+                accountEmail = GoogleDriveAuth.accountEmail(appContext),
+            ),
+        )
         val strings = AppStrings.forLanguage(currentSettings().appLanguage)
         val invoicesId = currentSettings().driveInvoicesFolderId?.takeIf { it.isNotBlank() }
         val taskId = DriveTaskTracker.start(strings.driveTaskCleaningDeleted)
         try {
             var allDone = true
+            var lastError: Throwable? = null
             for (row in rows) {
                 val step = try {
                     advancePendingDelete(
                         row = row,
                         delete = { fileId -> drive.deleteFile(fileId) },
+                        listChildren = { folderId -> drive.listChildren(folderId) },
+                        checkpoint = { updated -> pendingDriveDeleteDao.update(updated) },
                         archivedNameExists = { name ->
                             invoicesId != null && drive.findByName(invoicesId, name) != null
                         },
@@ -1454,6 +1718,7 @@ class DefaktoRepository(private val appContext: Context) {
                 } catch (e: Throwable) {
                     if (isCancellationFailure(e)) throw e
                     android.util.Log.e("DefaktoDrive", "Pending drive delete failed for row ${row.id}", e)
+                    lastError = e
                     allDone = false
                     continue
                 }
@@ -1466,7 +1731,7 @@ class DefaktoRepository(private val appContext: Context) {
                     pendingDriveDeleteDao.update(step.row)
                 }
             }
-            return allDone
+            return DriveDeleteFlushOutcome(done = allDone, lastError = lastError)
         } finally {
             DriveTaskTracker.finish(taskId)
         }
@@ -1576,6 +1841,7 @@ class DefaktoRepository(private val appContext: Context) {
                                 folderName = current.driveSubfolderName,
                             )
                         )
+                        scheduleImmediateDriveDeleteFlush()
                     }
                     WorkScheduler.enqueueDriveDelete(appContext)
                     return@withLock current
@@ -1601,7 +1867,7 @@ class DefaktoRepository(private val appContext: Context) {
     suspend fun listSubfolderFiles(entry: Entry): List<xyz.mp3martin.defakto.data.remote.DriveFile> {
         val drive = driveClient() ?: return emptyList()
         val folderId = entry.driveSubfolderId ?: return emptyList()
-        return drive.listChildren(folderId)
+        return drive.listChildrenOrEmpty(folderId)
     }
 
     suspend fun uploadToSubfolder(entry: Entry, fileName: String, mimeType: String, bytes: ByteArray) {
@@ -1627,21 +1893,14 @@ class DefaktoRepository(private val appContext: Context) {
      */
     suspend fun smartDelete(entry: Entry) = withContext(Dispatchers.IO) {
         driveSyncMutex.withLock {
-            val pdfFileId = entry.drivePdfFileId?.takeIf { it.isNotBlank() }
-            val subfolderId = entry.driveSubfolderId?.takeIf { it.isNotBlank() }
-            val queued = pdfFileId != null || subfolderId != null
+            val latest = entryDao.getById(entry.id)
+            val pending = pendingDriveDeleteFromEntrySnapshot(entry, latest)
+            val queued = pending != null
             db.withTransaction {
-                if (queued) {
-                    pendingDriveDeleteDao.insert(
-                        PendingDriveDelete(
-                            drivePdfFileId = pdfFileId,
-                            driveSubfolderId = subfolderId,
-                            folderName = entry.driveSubfolderName,
-                        )
-                    )
-                }
+                if (pending != null) pendingDriveDeleteDao.insert(pending)
                 entryDao.deleteById(entry.id)
             }
+            if (queued) scheduleImmediateDriveDeleteFlush()
             settingsDao.bumpRevision()
             WorkScheduler.cancelPdfSync(appContext, entry.id)
             if (queued) WorkScheduler.enqueueDriveDelete(appContext)
