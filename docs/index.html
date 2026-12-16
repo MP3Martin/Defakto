@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Defakto is an open-source Android app for Czech-format invoices with optional Google Drive backup.">
+  <title>Defakto — Offline-First Invoicing for Android</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            background: '#09090b',
+            content1: '#18181b',
+            content2: '#27272a',
+            heroui: {
+              warning: '#f5a524',
+              warningHover: '#f7b955',
+            },
+          },
+          boxShadow: {
+            card: '0 12px 40px rgba(0, 0, 0, 0.45)',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background-color: #09090b;
+      color: #fafafa;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .heroui-card {
+      background-color: #18181b;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .heroui-primary-btn {
+      background-color: #f5a524;
+      color: #09090b;
+    }
+
+    .heroui-primary-btn:hover {
+      background-color: #f7b955;
+    }
+
+    .heroui-secondary-btn {
+      background-color: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #fafafa;
+    }
+
+    .heroui-secondary-btn:hover {
+      background-color: rgba(255, 255, 255, 0.09);
+    }
+
+    .heroui-btn {
+      transition: transform 180ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+    }
+
+    .heroui-btn:active {
+      transform: scale(0.96);
+    }
+
+    a:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 2px #09090b, 0 0 0 4px #f5a524;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-background text-zinc-50">
+  <main class="mx-auto w-full max-w-4xl px-5 pb-12 pt-14 sm:pt-20">
+    <!-- Hero -->
+    <header class="flex flex-col items-center text-center">
+      <img
+        src="./logo.png"
+        alt="Defakto logo"
+        width="80"
+        height="80"
+        class="block h-20 w-20 object-contain"
+        style="width: 80px; height: 80px; border: none; padding: 0; background: transparent; box-shadow: none;"
+      >
+      <h1 class="mt-5 text-4xl font-bold tracking-tight text-zinc-50 sm:text-5xl">Defakto</h1>
+      <p class="mt-4 max-w-2xl text-base leading-relaxed text-zinc-400 sm:text-lg">
+        Open-source, offline-first Android app for Czech-format invoices (QR Platba, IČO/DIČ, PDF export) with Czech &amp; English UI and optional Google Drive backup.
+      </p>
+
+      <nav class="mt-8 flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row sm:items-center" aria-label="Primary links">
+        <a
+          href="https://github.com/MP3Martin/Defakto/releases/latest"
+          class="heroui-btn heroui-primary-btn inline-flex items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold shadow-card"
+        >Download APK (Latest Release)</a>
+        <a
+          href="https://github.com/MP3Martin/Defakto"
+          class="heroui-btn heroui-secondary-btn inline-flex items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold"
+        >View Source on GitHub</a>
+        <a
+          href="#privacy"
+          class="heroui-btn heroui-secondary-btn inline-flex items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold"
+        >Privacy Policy</a>
+      </nav>
+    </header>
+
+    <!-- Screenshots -->
+    <section class="mt-14" aria-label="App screenshots">
+      <div class="mx-auto grid max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2">
+        <figure class="heroui-card overflow-hidden rounded-2xl p-3 shadow-card">
+          <img
+            src="./screenshot-dark.png"
+            alt="Defakto main screen in dark mode"
+            class="block h-auto w-full rounded-xl"
+            loading="lazy"
+            width="280"
+            height="607"
+          >
+        </figure>
+        <figure class="heroui-card overflow-hidden rounded-2xl p-3 shadow-card">
+          <img
+            src="./screenshot-light.png"
+            alt="Defakto main screen in light mode"
+            class="block h-auto w-full rounded-xl"
+            loading="lazy"
+            width="280"
+            height="607"
+          >
+        </figure>
+      </div>
+    </section>
+
+    <!-- Privacy Policy -->
+    <section id="privacy" class="heroui-card mt-14 scroll-mt-8 rounded-2xl p-6 shadow-card sm:p-9" aria-labelledby="privacy-heading">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="privacy-heading" class="text-2xl font-bold tracking-tight text-zinc-50">Privacy Policy</h2>
+        <span class="text-xs text-zinc-500">Last updated: December 15, 2026</span>
+      </div>
+
+      <div class="mt-6 space-y-7 text-sm leading-relaxed text-zinc-300 sm:text-[15px]">
+        <div>
+          <h3 class="mb-2 text-base font-semibold text-zinc-100">1. Local-first storage</h3>
+          <p class="text-zinc-400">
+            All invoices, client records, and generated PDFs are stored locally on the user's device.
+            Defakto has no developer backend servers, ads, analytics, or telemetry.
+          </p>
+        </div>
+
+        <div>
+          <h3 class="mb-2 text-base font-semibold text-zinc-100">2. Optional Google Drive backup</h3>
+          <p class="text-zinc-400">
+            Defakto works fully offline. If you choose to connect Google Drive, backup is optional and controlled by you.
+            Optional Google Drive backup uses only two non-sensitive OAuth scopes:
+          </p>
+          <ul class="mt-3 space-y-2.5">
+            <li class="flex gap-2.5">
+              <span class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-heroui-warning"></span>
+              <span>
+                <code class="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[12px] text-amber-200 break-all">https://www.googleapis.com/auth/userinfo.email</code>
+                &mdash; used only to display the signed-in Google account email in the app.
+              </span>
+            </li>
+            <li class="flex gap-2.5">
+              <span class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-heroui-warning"></span>
+              <span>
+                <code class="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[12px] text-amber-200 break-all">https://www.googleapis.com/auth/drive.file</code>
+                &mdash; strictly limited to Defakto's own <code class="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[12px] text-zinc-200">Defakto/</code> folder,
+                <code class="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[12px] text-zinc-200">defakto.db</code>, and
+                <code class="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[12px] text-zinc-200">Invoices/</code> PDFs.
+                Defakto cannot access any other files in Drive.
+              </span>
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 class="mb-2 text-base font-semibold text-zinc-100">3. Google API Services User Data Policy</h3>
+          <p class="text-zinc-400">
+            Google user data is never sold, shared, or transferred to third parties, and complies with the
+            <a href="https://developers.google.com/terms/api-services-user-data-policy" class="font-medium text-amber-300 underline decoration-amber-300/40 underline-offset-2 hover:text-amber-200" rel="noopener noreferrer">Google API Services User Data Policy</a>,
+            including its Limited Use requirements.
+          </p>
+        </div>
+
+        <div>
+          <h3 class="mb-2 text-base font-semibold text-zinc-100">4. Disconnecting and revoking access</h3>
+          <p class="text-zinc-400">
+            You can disconnect Google Drive at any time inside the app under
+            <strong class="font-semibold text-zinc-200">Settings &rarr; Google Drive backup &rarr; Sign out of Google account</strong>.
+            You can also revoke Defakto's access at any time via
+            <a href="https://myaccount.google.com/connections" class="font-medium text-amber-300 underline decoration-amber-300/40 underline-offset-2 hover:text-amber-200" rel="noopener noreferrer">https://myaccount.google.com/connections</a>.
+            Disconnecting stops future backups; existing local data stays on your device, and backups already stored in your
+            Google Drive folder can be deleted by you directly in Google Drive.
+          </p>
+        </div>
+
+        <div>
+          <h3 class="mb-2 text-base font-semibold text-zinc-100">5. Contact</h3>
+          <p class="text-zinc-400">
+            If you have any questions about this privacy policy or your data, contact the developer:
+          </p>
+          <div class="mt-4 flex flex-wrap gap-3">
+            <a
+              href="mailto:business@mp3martin.xyz"
+              class="heroui-btn heroui-secondary-btn inline-flex items-center justify-center rounded-full px-4 py-2 text-sm font-medium"
+            >business@mp3martin.xyz</a>
+            <a
+              href="https://github.com/MP3Martin/Defakto/issues"
+              class="heroui-btn heroui-secondary-btn inline-flex items-center justify-center rounded-full px-4 py-2 text-sm font-medium"
+              rel="noopener noreferrer"
+            >GitHub Issues</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="mt-10 text-center text-xs text-zinc-500">
+      <a href="https://github.com/MP3Martin/Defakto" class="text-zinc-400 hover:text-amber-300" rel="noopener noreferrer">Defakto on GitHub</a>
+      <span class="mx-2 text-zinc-700">&middot;</span>
+      <a href="#privacy" class="text-zinc-400 hover:text-amber-300">Privacy Policy</a>
+    </footer>
+  </main>
+</body>
+</html>

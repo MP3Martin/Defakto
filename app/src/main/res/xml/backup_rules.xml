@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Backups happen exclusively through explicit in-app Drive/export flows. -->
+    <exclude domain="database" path="defakto.db" />
+    <exclude domain="sharedpref" path="defakto_auth.xml" />
+    <exclude domain="sharedpref" path="google_drive_auth.xml" />
+</full-backup-content>

@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Bold geometric D, bbox x39..75 y32..76, shifted +3dp right for optical centering, 8.5dp stroke -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M42,32 H55 C68,32 75,41 75,54 C75,67 68,76 55,76 H42 Q39,76 39,73 V35 Q39,32 42,32 Z M49.5,40.5 H55 C62.5,40.5 66.5,46.2 66.5,54 C66.5,61.8 62.5,67.5 55,67.5 H49.5 Q47.5,67.5 47.5,65.5 V42.5 Q47.5,40.5 49.5,40.5 Z" />
+    <!-- Invoice lines inside the counter -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:pathData="M51.5,47.5 H60.5 M51.5,54 H58.5 M51.5,60.5 H59.5" />
+</vector>

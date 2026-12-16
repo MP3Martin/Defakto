@@ -1,0 +1,68 @@
+package xyz.mp3martin.defakto.domain
+
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+object CzFormat {
+    private val dateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d. M. yyyy", Locale.forLanguageTag("cs-CZ"))
+    private val grouping = java.text.DecimalFormat("#,##0", java.text.DecimalFormatSymbols(Locale.forLanguageTag("cs-CZ")).apply {
+        groupingSeparator = '\u00A0'
+        decimalSeparator = ','
+    })
+
+    fun date(date: LocalDate?): String = date?.format(dateFmt) ?: ""
+
+    /** Whole Kc with Czech grouping: `12 500 Kc` (without suffix when [withSuffix] is false). */
+    fun czkWhole(halere: Long, withSuffix: Boolean = true): String {
+        val value = halere / 100
+        val grouped = grouping.format(value)
+        return if (withSuffix) "$grouped Kč" else grouped
+    }
+
+    fun czkLong(wholeCzk: Long, withSuffix: Boolean = true): String {
+        val grouped = grouping.format(wholeCzk)
+        return if (withSuffix) "$grouped Kč" else grouped
+    }
+
+    /** Halere rendered as `1 250,00 Kc` for invoice tables. */
+    fun czkMoney(halere: Long): String {
+        val whole = halere / 100
+        val frac = kotlin.math.abs(halere % 100)
+        val grouped = grouping.format(whole)
+        return "$grouped,${frac.toString().padStart(2, '0')}"
+    }
+
+    fun czkMoneyWithSuffix(halere: Long): String = "${czkMoney(halere)} Kč"
+
+    fun quantity(q: Double): String {
+        return if (q == q.toLong().toDouble()) q.toLong().toString()
+        else String.format(Locale.forLanguageTag("cs-CZ"), "%,.2f", q).trimEnd('0').trimEnd(',')
+    }
+
+    /** Parses user input like `1 250,00` / `1250.5` into halere. */
+    fun parseMoneyToHalere(raw: String): Long? {
+        val cleaned = raw.replace("\u00A0", "").replace(" ", "").replace("Kč", "").trim()
+        if (cleaned.isEmpty()) return null
+        val normalized = cleaned.replace(',', '.')
+        val value = normalized.toDoubleOrNull() ?: return null
+        return kotlin.math.round(value * 100).toLong()
+    }
+
+    fun parseQuantity(raw: String): Double? {
+        val cleaned = raw.replace("\u00A0", "").replace(" ", "").trim()
+        if (cleaned.isEmpty()) return null
+        val normalized = cleaned.replace(',', '.')
+        val v = normalized.toDoubleOrNull() ?: return null
+        return if (v < 0) null else v
+    }
+
+    fun zip(raw: String): String {
+        val digits = raw.filter { it.isDigit() }
+        return if (digits.length == 5) "${digits.substring(0, 3)} ${digits.substring(3)}" else raw.trim()
+    }
+
+    fun ico(raw: String): String = raw.filter { it.isDigit() }.take(8).padStart(8, '0').let {
+        if (it.length == 8 && it != "00000000") it else raw.filter { it.isDigit() }
+    }
+}
