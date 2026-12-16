@@ -72,11 +72,61 @@
       transform: scale(0.96);
     }
 
-    a:focus-visible {
+    .policy-body {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transition: grid-template-rows 300ms cubic-bezier(0.4, 0, 0.2, 1), opacity 200ms ease;
+    }
+
+    .policy-body > div {
+      overflow: hidden;
+    }
+
+    #privacy.is-open .policy-body {
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
+
+    .policy-chevron {
+      transition: transform 250ms ease;
+    }
+
+    #privacy.is-open .policy-chevron {
+      transform: rotate(180deg);
+    }
+
+    html.privacy-initial-open #privacy .policy-body {
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
+
+    html.privacy-initial-open #privacy .policy-chevron {
+      transform: rotate(180deg);
+    }
+
+    html.privacy-initial-open #privacy .policy-body,
+    html.privacy-initial-open #privacy .policy-chevron,
+    #privacy.policy-no-anim .policy-body,
+    #privacy.policy-no-anim .policy-chevron {
+      transition: none !important;
+    }
+
+    #privacy-toggle {
+      cursor: pointer;
+    }
+
+    a:focus-visible,
+    button:focus-visible {
       outline: none;
       box-shadow: 0 0 0 2px #09090b, 0 0 0 4px #f5a524;
     }
   </style>
+  <script>
+    if (window.location.hash === '#privacy') {
+      document.documentElement.classList.add('privacy-initial-open');
+    }
+  </script>
 </head>
 <body class="min-h-screen bg-background text-zinc-50">
   <main class="mx-auto w-full max-w-4xl px-5 pb-12 pt-14 sm:pt-20">
@@ -113,7 +163,7 @@
 
     <!-- Screenshots -->
     <section class="mt-14" aria-label="App screenshots">
-      <div class="mx-auto grid max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2">
+      <div class="mx-auto grid max-w-4xl grid-cols-1 gap-4 sm:grid-cols-3">
         <figure class="heroui-card overflow-hidden rounded-2xl p-3 shadow-card">
           <img
             src="./screenshot-dark.png"
@@ -121,7 +171,7 @@
             class="block h-auto w-full rounded-xl"
             loading="lazy"
             width="280"
-            height="607"
+            height="622"
           >
         </figure>
         <figure class="heroui-card overflow-hidden rounded-2xl p-3 shadow-card">
@@ -131,7 +181,17 @@
             class="block h-auto w-full rounded-xl"
             loading="lazy"
             width="280"
-            height="607"
+            height="622"
+          >
+        </figure>
+        <figure class="heroui-card overflow-hidden rounded-2xl p-3 shadow-card">
+          <img
+            src="./screenshot-documents-light.png"
+            alt="Defakto documents screen in light mode"
+            class="block h-auto w-full rounded-xl"
+            loading="lazy"
+            width="280"
+            height="622"
           >
         </figure>
       </div>
@@ -139,11 +199,24 @@
 
     <!-- Privacy Policy -->
     <section id="privacy" class="heroui-card mt-14 scroll-mt-8 rounded-2xl p-6 shadow-card sm:p-9" aria-labelledby="privacy-heading">
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="privacy-heading" class="text-2xl font-bold tracking-tight text-zinc-50">Privacy Policy</h2>
-        <span class="text-xs text-zinc-500">Last updated: December 15, 2026</span>
-      </div>
+      <button
+        id="privacy-toggle"
+        type="button"
+        class="flex w-full items-center justify-between gap-4 text-left"
+        aria-expanded="false"
+        aria-controls="privacy-body"
+      >
+        <span class="flex flex-1 flex-wrap items-baseline justify-between gap-2">
+          <span id="privacy-heading" class="text-2xl font-bold tracking-tight text-zinc-50">Privacy Policy</span>
+          <span class="text-xs text-zinc-500">Last updated: December 15, 2026</span>
+        </span>
+        <svg class="policy-chevron h-5 w-5 shrink-0 text-zinc-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+        </svg>
+      </button>
 
+      <div id="privacy-body" class="policy-body" aria-hidden="true" inert>
+        <div>
       <div class="mt-6 space-y-7 text-sm leading-relaxed text-zinc-300 sm:text-[15px]">
         <div>
           <h3 class="mb-2 text-base font-semibold text-zinc-100">1. Local-first storage</h3>
@@ -219,6 +292,8 @@
           </div>
         </div>
       </div>
+        </div>
+      </div>
     </section>
 
     <footer class="mt-10 text-center text-xs text-zinc-500">
@@ -227,5 +302,74 @@
       <a href="#privacy" class="text-zinc-400 hover:text-amber-300">Privacy Policy</a>
     </footer>
   </main>
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const section = document.getElementById('privacy');
+      const toggle = document.getElementById('privacy-toggle');
+      const body = document.getElementById('privacy-body');
+      if (!section || !toggle || !body) return;
+
+      const initialOpen = root.classList.contains('privacy-initial-open');
+
+      function isExpanded() {
+        return section.classList.contains('is-open');
+      }
+
+      function setExpanded(open, animate) {
+        if (!animate) section.classList.add('policy-no-anim');
+        section.classList.toggle('is-open', open);
+        toggle.setAttribute('aria-expanded', String(open));
+        body.setAttribute('aria-hidden', String(!open));
+        if (open) {
+          body.removeAttribute('inert');
+        } else {
+          body.setAttribute('inert', '');
+        }
+        if (!animate) {
+          void section.offsetHeight;
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => section.classList.remove('policy-no-anim'));
+          });
+        }
+      }
+
+      function expandForPrivacyHash() {
+        if (window.location.hash === '#privacy') {
+          setExpanded(true, true);
+        }
+      }
+
+      setExpanded(initialOpen, false);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => root.classList.remove('privacy-initial-open'));
+      });
+
+      toggle.addEventListener('click', () => {
+        setExpanded(!isExpanded(), true);
+      });
+
+      document.addEventListener('click', (event) => {
+        const link = event.target.closest('a[href]');
+        if (!link) return;
+        let url;
+        try {
+          url = new URL(link.getAttribute('href'), window.location.href);
+        } catch (error) {
+          return;
+        }
+        if (
+          url.origin === window.location.origin &&
+          url.pathname === window.location.pathname &&
+          url.search === window.location.search &&
+          url.hash === '#privacy'
+        ) {
+          setExpanded(true, true);
+        }
+      });
+
+      window.addEventListener('hashchange', expandForPrivacyHash);
+    })();
+  </script>
 </body>
 </html>
