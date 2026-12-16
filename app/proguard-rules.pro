@@ -9,3 +9,6 @@
 # OkHttp
 -dontwarn okhttp3.**
 -dontwarn okio.**
+# AppUpdate
+-keep class com.azhon.appupdate.** { *; }
+-dontwarn com.azhon.appupdate.**

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FormatListNumbered
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material3.Card
@@ -68,6 +69,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import xyz.mp3martin.defakto.BuildConfig
 import xyz.mp3martin.defakto.data.db.AppSettings
 import xyz.mp3martin.defakto.data.db.Client
 import xyz.mp3martin.defakto.data.db.PaymentMethod
@@ -89,7 +91,7 @@ import xyz.mp3martin.defakto.ui.components.liquid.LiquidToggle
 import xyz.mp3martin.defakto.ui.components.liquid.LiquidInfoDialog
 
 private enum class MorePage {
-    MENU, CONTACTS, COMPANY, NUMBERING, DRIVE, TAXPARAMS
+    MENU, CONTACTS, COMPANY, NUMBERING, DRIVE, TAXPARAMS, OTHER
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -137,6 +139,7 @@ fun MoreScreen(
                     MorePage.NUMBERING -> strings.pageNumbering
                     MorePage.DRIVE -> strings.pageDrive
                     MorePage.TAXPARAMS -> strings.pageTaxParams
+                    MorePage.OTHER -> strings.pageOther
                     MorePage.MENU -> strings.moreTitle
                 },
                 { page = MorePage.MENU }
@@ -217,6 +220,7 @@ fun MoreScreen(
                     if (settings?.isOsvc == true) {
                         MenuRow(Icons.Filled.Savings, strings.pageTaxParams, strings.menuTaxParamsSub) { page = MorePage.TAXPARAMS }
                     }
+                    MenuRow(Icons.Filled.MoreHoriz, strings.pageOther, strings.menuOtherSub) { page = MorePage.OTHER }
                     Text(strings.languageTitle, fontWeight = FontWeight.SemiBold)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         LiquidChip(
@@ -253,12 +257,6 @@ fun MoreScreen(
                             backdrop = toggleBackdrop,
                         )
                     }
-                    Text(strings.runWizardAgainLabel, fontWeight = FontWeight.SemiBold)
-                    LiquidButton(
-                        onClick = onLaunchWizard,
-                        backdrop = toggleBackdrop,
-                        modifier = Modifier.height(36.dp),
-                    ) { Text(strings.runWizardShort, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
                     Spacer(Modifier.height(24.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -283,6 +281,7 @@ fun MoreScreen(
                     DriveSettingsSection(vm)
                 }
                 MorePage.TAXPARAMS -> TaxParamsPage(vm, toggleBackdrop)
+                MorePage.OTHER -> OtherPage(vm, onLaunchWizard, toggleBackdrop)
             }
         }
         }
@@ -330,6 +329,73 @@ private fun MenuRow(icon: ImageVector, title: String, subtitle: String, onClick:
         Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+}
+
+// ---------------- Other: app updates & setup wizard ----------------
+@Composable
+private fun OtherPage(
+    vm: AppViewModel,
+    onLaunchWizard: () -> Unit,
+    backdrop: com.kyant.backdrop.Backdrop,
+) {
+    val strings = xyz.mp3martin.defakto.domain.appStrings()
+    val autoCheckUpdates by vm.autoCheckUpdates.collectAsState()
+    val updateState by vm.updateState.collectAsState()
+
+    Text(strings.updateAppSectionTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Text(
+        strings.updateCurrentVersionFmt.format(BuildConfig.VERSION_NAME),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(strings.updateAutoCheckTitle)
+            Text(
+                strings.updateAutoCheckHint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        LiquidToggle(
+            selected = { autoCheckUpdates },
+            onSelect = { vm.setAutoCheckUpdates(it) },
+            backdrop = backdrop,
+        )
+    }
+    LiquidButton(
+        onClick = { vm.checkForUpdates(manual = true) },
+        backdrop = backdrop,
+        modifier = Modifier.height(36.dp),
+        enabled = !updateState.checking,
+    ) {
+        Text(
+            if (updateState.checking) strings.updateChecking else strings.updateCheckButton,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+
+    HorizontalDivider()
+    Text(strings.setupWizardSectionTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Text(strings.runWizardAgainLabel)
+    LiquidButton(
+        onClick = onLaunchWizard,
+        backdrop = backdrop,
+        modifier = Modifier.height(36.dp),
+    ) {
+        Text(
+            strings.runWizardShort,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
 }
 
 // ---------------- Contacts ----------------

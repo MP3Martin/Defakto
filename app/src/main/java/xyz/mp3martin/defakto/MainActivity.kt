@@ -104,6 +104,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import xyz.mp3martin.defakto.ui.components.liquid.LiquidBottomTabs
 import xyz.mp3martin.defakto.ui.components.BottomFadeScrim
 import xyz.mp3martin.defakto.ui.components.TopBarScrim
+import xyz.mp3martin.defakto.ui.components.UpdateDialog
 import xyz.mp3martin.defakto.ui.components.liquid.LiquidIconButton
 import xyz.mp3martin.defakto.ui.components.liquid.LiquidTopBarIconButton
 import xyz.mp3martin.defakto.ui.components.liquid.LocalLiquidBottomTabScale
@@ -379,6 +380,7 @@ private fun MainScaffold(
     var detailEntry by remember { mutableStateOf<Entry?>(null) }
     val settings by vm.settings.collectAsState()
     val syncState by vm.syncState.collectAsState()
+    val updateState by vm.updateState.collectAsState()
     val s = settings
 
     LaunchedEffect(taxYear) { taxYear?.let { vm.setSelectedYear(it) } }
@@ -685,6 +687,10 @@ private fun MainScaffold(
                 onDismiss = { detailEntry = null },
                 onEdit = { detailEntry = null; onEditEntry(selectedEntry) },
             )
+        }
+
+        if (updateState.release != null) {
+            UpdateDialog(vm = vm, state = updateState, backdrop = backdrop)
         }
     }
 

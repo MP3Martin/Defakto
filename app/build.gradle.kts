@@ -24,8 +24,8 @@ android {
         applicationId = "xyz.mp3martin.defakto"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10001
-        versionName = "1.0.1"
+        versionCode = 10100
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -103,6 +103,7 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.play.services.auth)
     implementation(libs.shapes)
+    implementation(libs.appupdate)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.android)
     // Real org.json implementation for local unit tests (android.jar stubs throw "not mocked").

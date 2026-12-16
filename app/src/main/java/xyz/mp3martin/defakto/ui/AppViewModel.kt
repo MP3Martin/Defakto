@@ -1,7 +1,9 @@
 package xyz.mp3martin.defakto.ui
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -10,6 +12,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -22,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import xyz.mp3martin.defakto.data.DEFAULT_DRIVE_ROOT_FOLDER
@@ -45,6 +49,14 @@ import xyz.mp3martin.defakto.domain.TaxInput
 import xyz.mp3martin.defakto.domain.TaxResult
 import xyz.mp3martin.defakto.domain.CzFormat
 import androidx.core.app.NotificationManagerCompat
+import com.azhon.appupdate.listener.OnDownloadListenerAdapter
+import com.azhon.appupdate.manager.DownloadManager
+import xyz.mp3martin.defakto.BuildConfig
+import xyz.mp3martin.defakto.R
+import xyz.mp3martin.defakto.data.update.GitHubReleaseClient
+import xyz.mp3martin.defakto.data.update.LatestRelease
+import xyz.mp3martin.defakto.data.update.UpdatePreferences
+import xyz.mp3martin.defakto.data.update.isNewerVersion
 import xyz.mp3martin.defakto.work.WorkScheduler
 import java.io.File
 import java.time.LocalDate
@@ -54,6 +66,15 @@ enum class SyncState { DISCONNECTED, OFFLINE, PENDING, SYNCING, ERROR, SYNCED }
 data class UiState(
     /** True once the stored settings row has been loaded from Room. */
     val isSettingsLoaded: Boolean = false,
+)
+
+data class UpdateUiState(
+    val release: LatestRelease? = null,
+    val dialogVisible: Boolean = false,
+    val checking: Boolean = false,
+    val downloading: Boolean = false,
+    val progress: Float = 0f,
+    val error: String? = null,
 )
 
 /** Last Drive folder-browse failure shown inline in the folder picker. */
@@ -184,6 +205,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
+    private val releaseClient = GitHubReleaseClient()
+    private val _updateState = MutableStateFlow(UpdateUiState())
+    val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
+    private val _autoCheckUpdates = MutableStateFlow(UpdatePreferences.isAutoCheckEnabled(application))
+    val autoCheckUpdates: StateFlow<Boolean> = _autoCheckUpdates.asStateFlow()
+    private val updateCheckLock = Any()
+    private var updateCheckJob: Job? = null
+    private var updateDownloadManager: DownloadManager? = null
+
     private val _notificationsEnabled = MutableStateFlow(false)
     /** Android system notification state, refreshed on resume (never read in composables). */
     val notificationsEnabled: StateFlow<Boolean> = _notificationsEnabled.asStateFlow()
@@ -300,6 +330,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 computeSyncState(base.settings, base.network, base.work, base.manual, pref.first, pref.second, pref.third)
             }.collect { _syncState.value = it }
         }
+        if (_autoCheckUpdates.value) {
+            checkForUpdates(manual = false)
+        }
     }
 
     override fun onCleared() {
@@ -319,6 +352,133 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun showMessage(text: String) { _message.value = text }
+
+    // ---------- self-update ----------
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        UpdatePreferences.setAutoCheckEnabled(getApplication(), enabled)
+        _autoCheckUpdates.value = enabled
+    }
+
+    fun checkForUpdates(manual: Boolean = false): Job? {
+        if (_updateState.value.downloading) {
+            if (manual) _updateState.update { it.copy(dialogVisible = true, error = null) }
+            return null
+        }
+        synchronized(updateCheckLock) {
+            updateCheckJob?.takeIf { it.isActive }?.let { return it }
+            val job = viewModelScope.launch {
+                _updateState.update { it.copy(checking = true, error = null) }
+                try {
+                    val release = releaseClient.fetchLatestRelease()
+                    if (release != null && isNewerVersion(release.version, BuildConfig.VERSION_NAME)) {
+                        val ignoredTag = UpdatePreferences.ignoredVersionTag(getApplication())
+                        if (manual || release.tag != ignoredTag) {
+                            _updateState.update {
+                                it.copy(
+                                    release = release,
+                                    dialogVisible = true,
+                                    checking = false,
+                                    downloading = false,
+                                    progress = 0f,
+                                    error = null,
+                                )
+                            }
+                        } else {
+                            _updateState.update { it.copy(checking = false) }
+                        }
+                    } else {
+                        _updateState.update { it.copy(checking = false) }
+                        if (manual) showMessage(strings.msgNoUpdateAvailable)
+                    }
+                } catch (e: Throwable) {
+                    if (isCancellationFailure(e)) throw e
+                    Log.e("DefaktoUpdate", "Update check failed: ${e.message}", e)
+                    _updateState.update { it.copy(checking = false) }
+                    if (manual) {
+                        showMessage(strings.msgUpdateCheckFailedFmt.format(e.message ?: e.javaClass.simpleName))
+                    }
+                }
+            }
+            updateCheckJob = job
+            return job
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _updateState.update { it.copy(dialogVisible = false) }
+    }
+
+    fun ignoreUpdateVersion() {
+        val tag = _updateState.value.release?.tag ?: return
+        UpdatePreferences.setIgnoredVersionTag(getApplication(), tag)
+        _updateState.update { it.copy(dialogVisible = false) }
+    }
+
+    fun startUpdateDownload(activity: Activity) {
+        val release = _updateState.value.release ?: return
+        if (_updateState.value.downloading) return
+        if (!activity.packageManager.canRequestPackageInstalls()) {
+            showMessage(strings.msgUpdateInstallPermission)
+            runCatching {
+                activity.startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${activity.packageName}"),
+                    )
+                )
+            }
+            return
+        }
+        try {
+            runCatching { updateDownloadManager?.release() }
+            val listener = object : OnDownloadListenerAdapter() {
+                override fun start() {
+                    _updateState.update { it.copy(downloading = true, progress = 0f, error = null) }
+                }
+
+                override fun downloading(max: Int, progress: Int) {
+                    val fraction = if (max > 0) (progress.toFloat() / max.toFloat()).coerceIn(0f, 1f) else 0f
+                    _updateState.update { it.copy(downloading = true, progress = fraction) }
+                }
+
+                override fun done(apk: File) {
+                    updateDownloadManager = null
+                    _updateState.update {
+                        it.copy(downloading = false, progress = 1f, dialogVisible = false, error = null)
+                    }
+                }
+
+                override fun cancel() {
+                    _updateState.update { it.copy(downloading = false) }
+                }
+
+                override fun error(e: Throwable) {
+                    val message = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+                    _updateState.update { it.copy(downloading = false, error = message) }
+                    showMessage(strings.updateDownloadFailedFmt.format(message))
+                }
+            }
+            val manager = DownloadManager.Builder(activity)
+                .apkUrl(release.downloadUrl)
+                .apkName(release.assetName)
+                .apkVersionName(release.tag)
+                .apkDescription(release.changelog)
+                .smallIcon(R.drawable.ic_launcher_monochrome)
+                .showNotification(true)
+                .jumpInstallPage(true)
+                .showBgdToast(false)
+                .forcedUpgrade(false)
+                .onDownloadListener(listener)
+                .build()
+            updateDownloadManager = manager
+            _updateState.update { it.copy(downloading = true, progress = 0f, error = null) }
+            manager.download()
+        } catch (e: Throwable) {
+            val message = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            _updateState.update { it.copy(downloading = false, error = message) }
+            showMessage(strings.updateDownloadFailedFmt.format(message))
+        }
+    }
 
     // ---------- settings / onboarding ----------
     fun saveSettings(settings: AppSettings, onDone: (() -> Unit)? = null) {

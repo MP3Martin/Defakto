@@ -19,6 +19,7 @@ zxing = "3.5.4"
 playServicesAuth = "22.0.0"
 backdrop = "2.0.2"
 shapes = "1.2.1"
+appupdate = "4.3.6"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -51,6 +52,7 @@ okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhtt
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
 shapes = { group = "io.github.kyant0", name = "shapes", version.ref = "shapes" }
+appupdate = { group = "io.github.azhon", name = "appupdate", version.ref = "appupdate" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
