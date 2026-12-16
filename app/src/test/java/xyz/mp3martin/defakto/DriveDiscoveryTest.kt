@@ -89,6 +89,46 @@ class DriveDiscoveryTest {
     }
 
     @Test
+    fun `does not duplicate My Drive when ancestor lookup includes root node`() {
+        val driveRoot = DriveFile(
+            id = "drive-root-id",
+            name = "My Drive",
+            mimeType = DriveClient.FOLDER_MIME,
+            parents = emptyList(),
+        )
+        val work = folder("work", "!WORK", "drive-root-id")
+        val osvc = folder("osvc", "OSVČ", "work")
+        val dbFile = db("db1", "osvc", "2026-12-16T10:00:00Z", 1000)
+
+        val candidates = buildDriveBackupCandidates(
+            matchedFiles = listOf(dbFile),
+            folderLookup = mapOf("drive-root-id" to driveRoot, "work" to work, "osvc" to osvc),
+        )
+
+        val candidate = candidates.single()
+        assertEquals("My Drive / !WORK / OSVČ", candidate.path)
+        assertFalse(candidate.path.startsWith("My Drive / My Drive"))
+    }
+
+    @Test
+    fun `formats root-level folder path without duplicate root name`() {
+        val rootNode = DriveFile(
+            id = "drive-root-id",
+            name = "Můj disk",
+            mimeType = DriveClient.FOLDER_MIME,
+            parents = emptyList(),
+        )
+        val defakto = folder("defakto", DriveClient.ROOT_FOLDER, "drive-root-id")
+
+        val candidates = buildDriveBackupCandidates(
+            matchedFiles = listOf(defakto),
+            folderLookup = mapOf("drive-root-id" to rootNode, "defakto" to defakto),
+        )
+
+        assertEquals("My Drive / Defakto", candidates.single().path)
+    }
+
+    @Test
     fun `resolves nested custom folder path through ancestor lookup`() {
         val parent = folder("parent", "Parent", "root")
         val child = folder("child", "CustomFolder", "parent")

@@ -26,17 +26,27 @@ internal fun buildDriveBackupCandidates(
     val dbFiles = matchedFiles.filter { !it.isFolder && it.name == DriveClient.DB_NAME }
     val defaktoFolders = matchedFiles.filter { it.isFolder && it.name == DriveClient.ROOT_FOLDER }
 
+    val rootNames = setOf("My Drive", "Můj disk", "Muj disk")
+
     fun pathFor(folderId: String): Pair<String, String>? {
         val folder = lookup[folderId] ?: return null
         val names = ArrayList<String>()
         var current: DriveFile? = folder
         val seen = HashSet<String>()
         while (current != null && seen.add(current.id)) {
+            val parentId = current.parents.firstOrNull()?.takeIf { it.isNotBlank() }
+            if (parentId == null) {
+                // Topmost node: skip Drive's own root folder node, but keep
+                // genuine top-level folders that simply lack parent metadata.
+                if (current.name !in rootNames) names.add(current.name.ifBlank { "?" })
+                break
+            }
             names.add(current.name.ifBlank { "?" })
-            val parentId = current.parents.firstOrNull()?.takeIf { it.isNotBlank() && it != "root" }
-            current = parentId?.let { lookup[it] }
+            if (parentId == "root") break
+            current = lookup[parentId]
         }
         names.reverse()
+        while (names.isNotEmpty() && names.first() in rootNames) names.removeAt(0)
         val folderName = names.lastOrNull().orEmpty()
         return folderName to (listOf("My Drive") + names).joinToString(" / ")
     }

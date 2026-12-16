@@ -204,6 +204,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val driveBackupCandidates: StateFlow<List<DriveBackupCandidate>> = _driveBackupCandidates.asStateFlow()
     private val _driveBackupChoiceVisible = MutableStateFlow(false)
     val driveBackupChoiceVisible: StateFlow<Boolean> = _driveBackupChoiceVisible.asStateFlow()
+    private val _driveBackupChoiceBusy = MutableStateFlow(false)
+    val driveBackupChoiceBusy: StateFlow<Boolean> = _driveBackupChoiceBusy.asStateFlow()
 
     private val _requestRestart = MutableStateFlow(false)
     val requestRestart: StateFlow<Boolean> = _requestRestart.asStateFlow()
@@ -859,6 +861,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _manualBackupInProgress.value = false
         _pendingRestore.value = false
         _driveBackupChoiceVisible.value = false
+        _driveBackupChoiceBusy.value = false
         _driveBackupCandidates.value = emptyList()
         resetDriveBrowseState()
         viewModelScope.launch {
@@ -994,15 +997,47 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun chooseDriveBackupCandidate(candidate: DriveBackupCandidate) {
-        _driveBackupChoiceVisible.value = false
-        selectRootFolder(candidate.folderId, candidate.folderName)
+        if (_driveBackupChoiceBusy.value) return
+        if (!candidate.hasBackup) {
+            _driveBackupChoiceVisible.value = false
+            selectRootFolder(candidate.folderId, candidate.folderName)
+            return
+        }
+        _driveBackupChoiceBusy.value = true
+        viewModelScope.launch {
+            try {
+                val setup = withContext(Dispatchers.IO) {
+                    repo.switchRootFolder(candidate.folderId, candidate.folderName)
+                }
+                if (setup.existingDbFileId != null) {
+                    // Link the chosen folder first so restoreDbFromDriveLocked()
+                    // preserves it, then auto-restore without a second prompt.
+                    completeRootLink(setup)
+                    withContext(Dispatchers.IO) { repo.restoreDbFromDrive() }
+                    _pendingRestore.value = false
+                    _requestRestart.value = true
+                } else {
+                    // The backup disappeared between discovery and selection.
+                    _driveBackupChoiceVisible.value = false
+                    _driveBackupChoiceBusy.value = false
+                    _message.value = completeRootLink(setup)
+                }
+            } catch (e: Throwable) {
+                if (isCancellationFailure(e)) throw e
+                Log.e(DRIVE_LOG_TAG, "Auto-restore from discovered Drive backup failed: ${e.message}", e)
+                _driveBackupChoiceBusy.value = false
+                _message.value = strings.msgRestoreFailed.format(e.message ?: e.javaClass.simpleName)
+            }
+        }
     }
 
     fun dismissDriveBackupChoice() {
+        if (_driveBackupChoiceBusy.value) return
         _driveBackupChoiceVisible.value = false
     }
 
     fun createDefaultDriveFolderFromChoice() {
+        if (_driveBackupChoiceBusy.value) return
         _driveBackupChoiceVisible.value = false
         useDefaultDriveFolder()
     }

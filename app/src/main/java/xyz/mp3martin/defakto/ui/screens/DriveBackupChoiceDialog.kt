@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -71,6 +72,7 @@ fun DriveBackupChoiceDialog(vm: AppViewModel, backdrop: Backdrop) {
     val scope = rememberCoroutineScope()
     val candidates by vm.driveBackupCandidates.collectAsState()
     val visible by vm.driveBackupChoiceVisible.collectAsState()
+    val busy by vm.driveBackupChoiceBusy.collectAsState()
     if (candidates.isEmpty()) return
 
     val authorizationClient = remember(context) { Identity.getAuthorizationClient(context) }
@@ -162,15 +164,30 @@ fun DriveBackupChoiceDialog(vm: AppViewModel, backdrop: Backdrop) {
     LiquidDialog(
         visible = visible,
         backdrop = backdrop,
-        onDismissRequest = { if (!picking) vm.dismissDriveBackupChoice() },
+        onDismissRequest = { if (!picking && !busy) vm.dismissDriveBackupChoice() },
         title = strings.driveChoiceTitle,
         content = {
-            Text(
-                strings.driveChoiceIntro,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(10.dp))
+            if (busy) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text(
+                        strings.driveTaskRestoringDatabase,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+            } else {
+                Text(
+                    strings.driveChoiceIntro,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -193,7 +210,7 @@ fun DriveBackupChoiceDialog(vm: AppViewModel, backdrop: Backdrop) {
                                 if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
                                 RoundedCornerShape(14.dp),
                             )
-                            .clickable(enabled = !picking) { selectedId = candidate.folderId }
+                            .clickable(enabled = !picking && !busy) { selectedId = candidate.folderId }
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -247,17 +264,17 @@ fun DriveBackupChoiceDialog(vm: AppViewModel, backdrop: Backdrop) {
                             else vm.dismissDriveBackupChoice()
                         },
                         isPrimary = true,
-                        enabled = selected != null && !picking,
+                        enabled = selected != null && !picking && !busy,
                     ),
                     LiquidDialogAction(
                         label = strings.driveChoicePickOther,
                         onClick = { startPicker() },
-                        enabled = !picking,
+                        enabled = !picking && !busy,
                     ),
                     LiquidDialogAction(
                         label = strings.driveChoiceCreateDefault,
                         onClick = { vm.createDefaultDriveFolderFromChoice() },
-                        enabled = !picking,
+                        enabled = !picking && !busy,
                     ),
                 ),
                 backdrop = surfaceBackdrop,

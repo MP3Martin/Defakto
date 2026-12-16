@@ -1,6 +1,7 @@
 package xyz.mp3martin.defakto.data
 
 import android.content.Context
+import android.util.Log
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,7 @@ import xyz.mp3martin.defakto.data.db.TaxRuleRow
 import xyz.mp3martin.defakto.data.db.TaxYearStatus
 import xyz.mp3martin.defakto.data.pdf.InvoicePdfRenderer
 import xyz.mp3martin.defakto.data.pdf.InvoicePdfData
+import xyz.mp3martin.defakto.data.remote.DRIVE_LOG_TAG
 import xyz.mp3martin.defakto.data.remote.DriveApiException
 import xyz.mp3martin.defakto.data.remote.DriveBackupCandidate
 import xyz.mp3martin.defakto.data.remote.DriveClient
@@ -1162,19 +1164,79 @@ class DefaktoRepository(private val appContext: Context) {
     }
 
     /**
-     * Startup/reconnect reconciliation: queue pending deletes, a debounced DB
-     * backup when dirty, and PDF mirrors for entries missing Drive IDs.
+     * Links entries restored from an older DB to invoice folders/PDFs that
+     * already exist in the remote Invoices/ folder, without re-uploading them.
+     */
+    private suspend fun reconcileRestoredInvoiceLinksLocked(): Boolean {
+        val settings = currentSettings()
+        val invoicesId = settings.driveInvoicesFolderId?.takeIf { it.isNotBlank() } ?: return false
+        val entries = entryDao.listAll()
+        val hasMissingLinks = entries.any { e ->
+            e.driveSubfolderId.isNullOrBlank() || (e.isInvoice && e.drivePdfFileId.isNullOrBlank())
+        }
+        if (!hasMissingLinks) return false
+        val drive = driveClient() ?: return false
+        val remoteFolders = drive.listChildren(invoicesId, foldersOnly = true)
+        val remoteFolderByName = remoteFolders.associateBy { it.name }
+        val remoteFolderIds = remoteFolders.map { it.id }.toSet()
+        var changed = false
+
+        for (entry in entries) {
+            val currentFolderId = entry.driveSubfolderId?.takeIf { it.isNotBlank() }
+            val folderLinked = currentFolderId != null && currentFolderId in remoteFolderIds
+            if (folderLinked && (!entry.isInvoice || !entry.drivePdfFileId.isNullOrBlank())) continue
+
+            var current = entry
+            val desiredName = Numbering.subfolderName(entry.issueDate, entry.displayNumber, entry.clientName)
+                .let { if (entry.driveSubfolderName.isNotBlank() && entry.kind == EntryKind.JOB.name) entry.driveSubfolderName else it }
+            if (!folderLinked) {
+                val matched = remoteFolderByName[desiredName]
+                    ?: entry.driveSubfolderName.takeIf { it.isNotBlank() }?.let { remoteFolderByName[it] }
+                if (matched != null) {
+                    current = current.copy(
+                        driveSubfolderId = matched.id,
+                        driveSubfolderName = matched.name.ifBlank { desiredName },
+                    )
+                }
+            }
+            val folderId = current.driveSubfolderId?.takeIf { it.isNotBlank() }
+            if (current.isInvoice && current.drivePdfFileId.isNullOrBlank() && folderId != null) {
+                val pdf = runCatching { drive.findByName(folderId, "${current.displayNumber}.pdf") }.getOrNull()
+                if (pdf != null && !pdf.isFolder && entryDao.countByDrivePdfFileId(pdf.id, current.id) == 0) {
+                    current = current.copy(drivePdfFileId = pdf.id)
+                }
+            }
+            if (current != entry) {
+                entryDao.upsert(current.copy(updatedAt = System.currentTimeMillis()))
+                changed = true
+            }
+        }
+        if (changed) settingsDao.bumpRevision()
+        return changed
+    }
+
+    /**
+     * Startup/reconnect reconciliation: link restored remote invoice files,
+     * queue pending deletes, a DB backup when dirty or links changed, and PDF
+     * mirrors for entries that genuinely still need one.
      */
     suspend fun reconcileDriveState(): Unit = withContext(Dispatchers.IO) {
         val settings = currentSettings()
         if (settings.driveRootFolderId.isNullOrBlank() ||
             GoogleDriveAuth.accountEmail(appContext).isNullOrBlank()
         ) return@withContext
+        val linkedExisting = runCatching {
+            driveSyncMutex.withLock { reconcileRestoredInvoiceLinksLocked() }
+        }.onFailure {
+            Log.e(DRIVE_LOG_TAG, "Reconciling restored Drive files failed: ${it.message}", it)
+        }.getOrDefault(false)
         if (pendingDriveDeleteDao.getAll().isNotEmpty()) {
             WorkScheduler.enqueueDriveDelete(appContext)
         }
         if (GoogleDriveAuth.isLocalDirtySinceSync(appContext)) {
             WorkScheduler.enqueueBackup(appContext, keepExisting = true)
+        } else if (linkedExisting) {
+            WorkScheduler.enqueueBackup(appContext, immediate = true)
         }
         entryDao.listAll().forEach { e ->
             if (e.driveSubfolderId.isNullOrBlank() || (e.isInvoice && e.drivePdfFileId.isNullOrBlank())) {
@@ -1302,13 +1364,12 @@ class DefaktoRepository(private val appContext: Context) {
                 )
                 db.settingsDao().bumpRevision()
             }
+            // A restored snapshot is not a pending local change. Clear any stale
+            // dirty flag from before the restore so status settles to Synced once
+            // the restored DB/links are reconciled.
+            GoogleDriveAuth.setLocalDirtySinceSync(appContext, false)
             if (db.pendingDriveDeleteDao().getAll().isNotEmpty()) {
                 WorkScheduler.enqueueDriveDelete(appContext)
-            }
-            db.entryDao().listAll().forEach { e ->
-                if (e.driveSubfolderId.isNullOrBlank() || (e.isInvoice && e.drivePdfFileId.isNullOrBlank())) {
-                    WorkScheduler.enqueuePdfSync(appContext, e.id)
-                }
             }
             WorkScheduler.enqueueBackup(appContext, immediate = true)
         } finally {
