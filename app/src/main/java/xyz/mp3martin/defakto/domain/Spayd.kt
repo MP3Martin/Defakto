@@ -4,6 +4,14 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** QR Platba is only valid for invoice bank transfers with a positive amount. */
+fun shouldRenderPaymentQr(
+    isInvoice: Boolean,
+    isBankTransfer: Boolean,
+    iban: String,
+    totalHalere: Long,
+): Boolean = isInvoice && isBankTransfer && CzechIban.isValidIban(iban) && totalHalere > 0
+
 /** Czech QR Platba (SPD 1.0) payload builder. Pure Kotlin. */
 object Spayd {
     private val dtFmt = DateTimeFormatter.ofPattern("yyyyMMdd")

@@ -111,6 +111,7 @@ import xyz.mp3martin.defakto.domain.CzechIban
 import xyz.mp3martin.defakto.domain.CzFormat
 import xyz.mp3martin.defakto.domain.Numbering
 import xyz.mp3martin.defakto.domain.Spayd
+import xyz.mp3martin.defakto.domain.shouldRenderPaymentQr
 import xyz.mp3martin.defakto.ui.AppViewModel
 import xyz.mp3martin.defakto.ui.components.LabeledField
 import androidx.compose.foundation.lazy.LazyColumn
@@ -422,11 +423,16 @@ fun EditorScreen(
     val ibanValid = s != null && CzechIban.isValidIban(s.iban)
     val hasSupplierNameIco = s != null && !s.name.isNullOrBlank() && !s.ico.isNullOrBlank()
     val hasSupplierAddress = s != null && !s.street.isNullOrBlank() && !s.city.isNullOrBlank()
-    val showQrPreview = isInvoice && paymentMethod == PaymentMethod.BANK_TRANSFER.name && ibanValid && totalHalere > 0
+    val showQrPreview = shouldRenderPaymentQr(
+        isInvoice = isInvoice,
+        isBankTransfer = paymentMethod == PaymentMethod.BANK_TRANSFER.name,
+        iban = s?.iban.orEmpty(),
+        totalHalere = totalHalere,
+    )
 
     fun canSave(): Boolean {
         if (clientName.isBlank()) return false
-        if (isInvoice) return items.any { it.description.isNotBlank() && (CzFormat.parseMoneyToHalere(it.price) ?: 0) > 0 }
+        if (isInvoice) return items.any { CzFormat.isValidInvoiceItem(it.description, it.price) }
         return true
     }
 
@@ -725,7 +731,7 @@ fun EditorScreen(
             CheckRow(strings.checkClientAddress, clientStreet.isNotBlank() && clientCity.isNotBlank())
             CheckRow(strings.checkIssueDate, true)
             if (isVatPayerNow) CheckRow(strings.checkSupplierDic, !s?.dic.isNullOrBlank())
-            CheckRow(strings.checkItems, isInvoice && items.any { it.description.isNotBlank() && (CzFormat.parseMoneyToHalere(it.price) ?: 0) > 0 })
+            CheckRow(strings.checkItems, isInvoice && items.any { CzFormat.isValidInvoiceItem(it.description, it.price) })
 
             HorizontalDivider()
             }

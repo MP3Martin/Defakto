@@ -22,6 +22,7 @@ import xyz.mp3martin.defakto.data.db.PaymentMethod
 import xyz.mp3martin.defakto.domain.CzechIban
 import xyz.mp3martin.defakto.domain.CzFormat
 import xyz.mp3martin.defakto.domain.Spayd
+import xyz.mp3martin.defakto.domain.shouldRenderPaymentQr
 import java.io.File
 
 /** Data needed to render an invoice PDF. */
@@ -146,8 +147,12 @@ object InvoicePdfRenderer {
             data.entry.totalHalere != 0L -> data.entry.totalHalere
             else -> data.items.sumOf { it.lineTotalHalere }
         }
-        val showQr = data.entry.paymentMethod == PaymentMethod.BANK_TRANSFER.name &&
-            supplier.iban.isNotBlank() && CzechIban.isValidIban(supplier.iban) && totalHalere > 0
+        val showQr = shouldRenderPaymentQr(
+            isInvoice = data.entry.isInvoice,
+            isBankTransfer = data.entry.paymentMethod == PaymentMethod.BANK_TRANSFER.name,
+            iban = supplier.iban,
+            totalHalere = totalHalere,
+        )
         val labels = PdfLabels.forLanguage(data.entry.supplierPdfLanguage.ifBlank { data.settings.pdfLanguage })
 
         // --- pagination (row height + note heights estimated with the real paints) ---

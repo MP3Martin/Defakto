@@ -49,6 +49,17 @@ object CzFormat {
         return kotlin.math.round(value * 100).toLong()
     }
 
+    /** Parses a non-negative numeric unit price; accepts `0` / `0,00`, rejects blank, invalid and negative values. */
+    fun parseUnitPrice(raw: String): Double? {
+        val cleaned = raw.replace("\u00A0", "").replace(" ", "").replace("Kč", "").trim()
+        if (cleaned.isEmpty()) return null
+        val value = cleaned.replace(',', '.').toDoubleOrNull() ?: return null
+        return if (value.isFinite() && value >= 0.0) value else null
+    }
+
+    fun isValidInvoiceItem(description: String, priceRaw: String): Boolean =
+        description.isNotBlank() && parseUnitPrice(priceRaw) != null
+
     fun parseQuantity(raw: String): Double? {
         val cleaned = raw.replace("\u00A0", "").replace(" ", "").trim()
         if (cleaned.isEmpty()) return null
