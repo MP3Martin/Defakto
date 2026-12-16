@@ -35,6 +35,7 @@ Synchronizace na Google Disk používá tvůj vlastní Android OAuth Client ID z
 <p>
   <img src="docs/screenshot-light.png" alt="Hlavní obrazovka ve světlém režimu" width="280" />
   <img src="docs/screenshot-dark.png" alt="Hlavní obrazovka v tmavém režimu" width="280" />
+  <img src="docs/screenshot-documents-light.png" alt="Doklady ve světlém režimu" width="280" />
 </p>
 
 ## Technologie a sestavení
