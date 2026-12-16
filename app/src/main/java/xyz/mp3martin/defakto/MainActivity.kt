@@ -34,11 +34,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
@@ -52,16 +49,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -74,11 +67,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -93,7 +83,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.kyant.backdrop.effects.blur
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -103,6 +92,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import xyz.mp3martin.defakto.ui.components.liquid.LiquidBottomTabs
 import xyz.mp3martin.defakto.ui.components.BottomFadeScrim
+import xyz.mp3martin.defakto.ui.components.LiquidTopBar
 import xyz.mp3martin.defakto.ui.components.TopBarScrim
 import xyz.mp3martin.defakto.ui.components.UpdateDialog
 import xyz.mp3martin.defakto.ui.components.liquid.LiquidIconButton
@@ -486,136 +476,48 @@ private fun MainScaffold(
         // scrolling underneath stays sharp.
         // Dark backgrounds stay dark: no milky light tint fogging white text.
         // Plain backdrop: no highlight rim rectangle.
-        // The Settings subpage header below is rendered above this scrim in
-        // the same zIndex(10) top-bar layer as the TopAppBar title, so the
-        // smooth gradient fades scrolled content under it like the main tabs.
         TopBarScrim(backdrop = backdrop, modifier = Modifier.align(Alignment.TopCenter))
         BottomFadeScrim(modifier = Modifier.align(Alignment.BottomCenter))
 
-        // Clean borderless top bar over the content (no glass slab). Inside a
-        // Settings subpage it is not rendered at all: the floating back header
-        // below replaces it on the left without an overlapping container.
-        if (!(tabName == MainTab.MORE.name && settingsSubpageTitle != null)) {
-        TopAppBar(
-            modifier = Modifier.align(Alignment.TopCenter).zIndex(10f),
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent,
-                scrolledContainerColor = Color.Transparent,
-            ),
-            title = {
-                // Inside a Settings subpage the floating back header shows the
-                // subpage title instead, so hide the redundant outer title.
-                if (!(tabName == MainTab.MORE.name && settingsSubpageTitle != null)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // On the Settings tab the company name would duplicate the
-                    // profile card right below, so show the app name there instead.
-                    // Light mode only: a faint shadow lifts the dark title over cards.
-                    val titleTextStyle = LocalTextStyle.current.copy(
-                        fontWeight = FontWeight.Bold,
-                        shadow = if (MaterialTheme.colorScheme.background.luminance() >= 0.5f) {
-                            Shadow(color = Color.Black.copy(alpha = 0.15f), offset = Offset(0f, 1.5f), blurRadius = 4f)
-                        } else {
-                            null
-                        }
-                    )
-                    Text(
-                        if (tabName == MainTab.MORE.name) "Defakto" else s?.name?.ifBlank { "Defakto" } ?: "Defakto",
-                        style = titleTextStyle
-                    )
-                    if (tabName != MainTab.MORE.name && !s?.ico.isNullOrBlank()) {
-                        Box(
-                            modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text("IČO ${s.ico}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                }
+        // One shared glass top bar for main tabs, Settings subpages, and the
+        // editor; subpages swap the title/actions for a back button and hide
+        // the top-right Drive/Search buttons.
+        val settingsSubpage = tabName == MainTab.MORE.name && settingsSubpageTitle != null
+        LiquidTopBar(
+            title = when {
+                settingsSubpage -> settingsSubpageTitle.orEmpty()
+                tabName == MainTab.MORE.name -> "Defakto"
+                else -> s?.name?.ifBlank { "Defakto" } ?: "Defakto"
             },
-        )
-        }
-
-        // Settings subpage header in the same top-bar layer (zIndex 10, above
-        // TopBarScrim) as the TopAppBar and the Drive/Search icons. The back
-        // button is a plain IconButton on a surface circle: it must not sample
-        // the activity backdrop (no Liquid controls), so it cannot trigger a
-        // RenderThread crash. End padding clears the top-right icons.
-        settingsSubpageTitle?.let { subpageTitle ->
-            if (tabName == MainTab.MORE.name) {
-                Row(
-                    modifier = Modifier.align(Alignment.TopCenter).zIndex(10f).fillMaxWidth()
-                        .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
-                        .height(64.dp)
-                        .padding(start = 16.dp, end = 96.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            onBack = if (settingsSubpage) ({ settingsSubpageBack?.invoke() }) else null,
+            badge = if (!settingsSubpage && tabName != MainTab.MORE.name && !s?.ico.isNullOrBlank()) "ICO ${s.ico}" else null,
+            backdrop = backdrop,
+            modifier = Modifier.align(Alignment.TopCenter),
+            actions = if (settingsSubpage) null else ({
+                LiquidTopBarIconButton(
+                    onClick = {
+                        // Always open Google Drive settings, regardless of sync state.
+                        tabName = MainTab.MORE.name
+                        openDriveSignal++
+                    },
+                    backdrop = backdrop,
                 ) {
-                    // Box fixes the visual circle at 40.dp like the top-right
-                    // icons; a bare IconButton would expand to its 48.dp
-                    // minimum touch target.
-                    Box(
-                        modifier = Modifier.size(40.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        IconButton(
-                            onClick = { settingsSubpageBack?.invoke() },
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.backWord, tint = MaterialTheme.colorScheme.onSurface)
-                        }
+                    when (syncState) {
+                        SyncState.SYNCED -> Icon(Icons.Filled.CloudDone, contentDescription = strings.syncDescSynced, tint = LocalAppColors.current.success)
+                        SyncState.SYNCING -> Icon(Icons.Filled.Sync, contentDescription = strings.syncDescSyncing, tint = MaterialTheme.colorScheme.primary)
+                        SyncState.PENDING -> Icon(Icons.Filled.CloudUpload, contentDescription = strings.syncDescPending, tint = LocalAppColors.current.warning)
+                        SyncState.ERROR -> Icon(Icons.Filled.CloudOff, contentDescription = strings.syncDescError, tint = MaterialTheme.colorScheme.error)
+                        SyncState.OFFLINE, SyncState.DISCONNECTED -> Icon(Icons.Filled.CloudOff, contentDescription = strings.syncDescOffline, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(
-                        subpageTitle,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            shadow = if (MaterialTheme.colorScheme.background.luminance() >= 0.5f) {
-                                Shadow(color = Color.Black.copy(alpha = 0.15f), offset = Offset(0f, 1.5f), blurRadius = 4f)
-                            } else {
-                                null
-                            }
-                        ),
-                        maxLines = 1,
-                    )
                 }
-            }
-        }
-
-        // Unclipped overlay sibling (not TopAppBar actions): TopAppBar clips
-        // its actions row to the app bar bounds, which sliced the
-        // jelly-stretched icons at a hard trim line mid-gesture.
-        Row(
-            modifier = Modifier.align(Alignment.TopEnd).zIndex(10f)
-                .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 12.dp, end = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            LiquidTopBarIconButton(
-                onClick = {
-                    // Always open Google Drive settings, regardless of sync state.
-                    tabName = MainTab.MORE.name
-                    openDriveSignal++
-                },
-                backdrop = backdrop,
-            ) {
-                when (syncState) {
-                    SyncState.SYNCED -> Icon(Icons.Filled.CloudDone, contentDescription = strings.syncDescSynced, tint = LocalAppColors.current.success)
-                    SyncState.SYNCING -> Icon(Icons.Filled.Sync, contentDescription = strings.syncDescSyncing, tint = MaterialTheme.colorScheme.primary)
-                    SyncState.PENDING -> Icon(Icons.Filled.CloudUpload, contentDescription = strings.syncDescPending, tint = LocalAppColors.current.warning)
-                    SyncState.ERROR -> Icon(Icons.Filled.CloudOff, contentDescription = strings.syncDescError, tint = MaterialTheme.colorScheme.error)
-                    SyncState.OFFLINE, SyncState.DISCONNECTED -> Icon(Icons.Filled.CloudOff, contentDescription = strings.syncDescOffline, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                LiquidTopBarIconButton(
+                    onClick = onSearchClick,
+                    backdrop = backdrop,
+                ) {
+                    Icon(Icons.Filled.Search, contentDescription = strings.searchDocumentsDesc, tint = MaterialTheme.colorScheme.onSurface)
                 }
-            }
-            LiquidTopBarIconButton(
-                onClick = onSearchClick,
-                backdrop = backdrop,
-            ) {
-                Icon(Icons.Filled.Search, contentDescription = strings.searchDocumentsDesc, tint = MaterialTheme.colorScheme.onSurface)
-            }
-        }
-
+            }),
+        )
         val selectedTabIndex = remember {
             { runCatching { MainTab.valueOf(tabName) }.getOrDefault(MainTab.DASHBOARD).ordinal }
         }

@@ -129,7 +129,7 @@ import xyz.mp3martin.defakto.ui.components.liquid.LocalDialogBackdrop
 import xyz.mp3martin.defakto.ui.components.liquid.LiquidIconButton
 import xyz.mp3martin.defakto.ui.components.scaleToFitWidth
 import xyz.mp3martin.defakto.ui.components.BottomFadeScrim
-import xyz.mp3martin.defakto.ui.components.FloatingBackHeader
+import xyz.mp3martin.defakto.ui.components.LiquidTopBar
 import xyz.mp3martin.defakto.ui.components.TopBarScrim
 import xyz.mp3martin.defakto.ui.theme.Accent
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -443,7 +443,7 @@ fun EditorScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         // Shared top scrim matching the main scaffold fade (no blur).
         TopBarScrim(backdrop = barsBackdrop, modifier = Modifier.align(Alignment.TopCenter))
-        FloatingBackHeader(
+        LiquidTopBar(
             title = if (existing != null) strings.editorTitleEditFmt.format(existing!!.displayNumber) else if (isInvoice) strings.editorTitleNewInvoice else strings.editorTitleNewJob,
             onBack = onClose,
             backdrop = barsBackdrop,

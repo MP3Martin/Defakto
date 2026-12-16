@@ -111,6 +111,11 @@ fun MoreScreen(
     val uriHandler = LocalUriHandler.current
     var page by rememberSaveable { mutableStateOf(MorePage.MENU) }
     var legalDialog by rememberSaveable { mutableStateOf<String?>(null) }
+    // Contact editor state lives here so the system back gesture and the
+    // top-left back button can cancel editing (like "Zrušit") before they
+    // leave the Contacts subpage.
+    var editingContact by remember { mutableStateOf<Client?>(null) }
+    var isNewContact by remember { mutableStateOf(false) }
     val settings by vm.settings.collectAsState()
     // The menu keeps its own scroll state so returning from a submenu (back
     // button, system back, or tab reselect) restores the last menu position;
@@ -118,7 +123,19 @@ fun MoreScreen(
     val menuScrollState = remember { ScrollState(0) }
     val subScrollState = remember(page) { ScrollState(0) }
     val scrollState = if (page == MorePage.MENU) menuScrollState else subScrollState
-    BackHandler(enabled = page != MorePage.MENU) { page = MorePage.MENU }
+    val cancelContactEdit: () -> Unit = {
+        editingContact = null
+        isNewContact = false
+        vm.clearAresResult()
+    }
+    val navigateBack: () -> Unit = {
+        if (page == MorePage.CONTACTS && (editingContact != null || isNewContact)) {
+            cancelContactEdit()
+        } else {
+            page = MorePage.MENU
+        }
+    }
+    BackHandler(enabled = page != MorePage.MENU) { navigateBack() }
     LaunchedEffect(openDriveSignal) { if (openDriveSignal > 0) page = MorePage.DRIVE }
     // Tapping the Settings tab while already in Settings closes any submenu
     // and scrolls the menu back to the top.
@@ -129,6 +146,10 @@ fun MoreScreen(
         }
     }
     LaunchedEffect(page) {
+        if (page != MorePage.CONTACTS) {
+            editingContact = null
+            isNewContact = false
+        }
         if (page == MorePage.MENU) {
             onSubpageChanged(null, null)
         } else {
@@ -142,7 +163,7 @@ fun MoreScreen(
                     MorePage.OTHER -> strings.pageOther
                     MorePage.MENU -> strings.moreTitle
                 },
-                { page = MorePage.MENU }
+                navigateBack
             )
         }
     }
@@ -270,7 +291,13 @@ fun MoreScreen(
                         LegalLink(strings.licensesLink) { legalDialog = "licenses" }
                     }
                 }
-                MorePage.CONTACTS -> ContactsPage(vm, backdrop = toggleBackdrop)
+                MorePage.CONTACTS -> ContactsPage(
+                    vm,
+                    backdrop = toggleBackdrop,
+                    editing = editingContact,
+                    isNew = isNewContact,
+                    onEditingChange = { client, isNew -> editingContact = client; isNewContact = isNew },
+                )
                 MorePage.COMPANY -> CompanyPage(vm, onLaunchWizard = onLaunchWizard, backdrop = toggleBackdrop)
                 MorePage.NUMBERING -> NumberingPage(vm, toggleBackdrop)
                 MorePage.DRIVE -> {
@@ -401,20 +428,24 @@ private fun OtherPage(
 
 // ---------------- Contacts ----------------
 @Composable
-private fun ContactsPage(vm: AppViewModel, backdrop: com.kyant.backdrop.Backdrop) {
+private fun ContactsPage(
+    vm: AppViewModel,
+    backdrop: com.kyant.backdrop.Backdrop,
+    editing: Client?,
+    isNew: Boolean,
+    onEditingChange: (Client?, Boolean) -> Unit,
+) {
     val strings = xyz.mp3martin.defakto.domain.appStrings()
     val contactsBackdrop = backdrop
     val clients by vm.clients.collectAsState()
     val ares by vm.aresResult.collectAsState()
     val aresLoading by vm.aresLoading.collectAsState()
     var search by remember { mutableStateOf("") }
-    var editing by remember { mutableStateOf<Client?>(null) }
-    var isNew by remember { mutableStateOf(false) }
 
     if (editing == null && !isNew) {
         LabeledField(search, { search = it }, strings.contactsSearchLabel, placeholder = strings.searchContactLabel)
         LiquidButton(
-            onClick = { isNew = true; editing = Client() },
+            onClick = { onEditingChange(Client(), true) },
             backdrop = contactsBackdrop,
             modifier = Modifier.fillMaxWidth(),
             tint = MaterialTheme.colorScheme.primary,
@@ -431,7 +462,7 @@ private fun ContactsPage(vm: AppViewModel, backdrop: com.kyant.backdrop.Backdrop
         }
         filtered.forEach { c ->
             Row(
-                modifier = Modifier.fillMaxWidth().clickable { editing = c; isNew = false }.padding(vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().clickable { onEditingChange(c, false) }.padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -488,7 +519,7 @@ private fun ContactsPage(vm: AppViewModel, backdrop: com.kyant.backdrop.Backdrop
         LiquidButton(
             onClick = {
                 vm.saveClient(base.copy(name = name, ico = ico, dic = dic.ifBlank { null }, street = street, city = city, zip = zip, email = email, phone = phone, note = note, defaultDueDays = dueDays.toIntOrNull())) {
-                    editing = null; isNew = false; vm.clearAresResult()
+                    onEditingChange(null, false); vm.clearAresResult()
                 }
             },
             backdrop = contactsBackdrop,
@@ -497,14 +528,14 @@ private fun ContactsPage(vm: AppViewModel, backdrop: com.kyant.backdrop.Backdrop
         ) { Text(strings.saveContact, color = MaterialTheme.colorScheme.onPrimary) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             LiquidButton(
-                onClick = { editing = null; isNew = false; vm.clearAresResult() },
+                onClick = { onEditingChange(null, false); vm.clearAresResult() },
                 backdrop = contactsBackdrop,
                 modifier = Modifier.weight(1f),
             ) { Text(strings.cancelWord) }
             if (!isNew) {
                 LiquidButton(
                     onClick = {
-                        vm.deleteClient(base); editing = null; isNew = false
+                        vm.deleteClient(base); onEditingChange(null, false)
                     },
                     backdrop = contactsBackdrop,
                     modifier = Modifier.weight(1f),

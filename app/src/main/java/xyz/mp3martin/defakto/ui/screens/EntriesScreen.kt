@@ -7,8 +7,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -301,10 +298,6 @@ fun EntryDetailSheet(
 
     LaunchedEffect(entry.id, entry.driveSubfolderId) { vm.loadSubfolderFiles(entry) }
 
-    val addFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.uploadFileToEntry(entry, uri)
-    }
-
     LiquidBottomSheet(
         visible = visible,
         backdrop = dialogBackdrop,
@@ -350,9 +343,6 @@ fun EntryDetailSheet(
                             }
                         }) {
                             Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = strings.openFolderDesc, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                        }
-                        IconButton(onClick = { addFileLauncher.launch(arrayOf("*/*")) }) {
-                            Icon(Icons.Filled.AttachFile, contentDescription = strings.addFile, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                         }
                     }
                 }

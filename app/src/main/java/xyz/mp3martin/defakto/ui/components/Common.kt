@@ -94,6 +94,7 @@ import xyz.mp3martin.defakto.ui.components.liquid.LiquidChip
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import java.time.DayOfWeek
@@ -327,46 +328,72 @@ fun Modifier.scaleToFitWidth(nativeWidth: Dp = 360.dp): Modifier = layout { meas
 }
 
 /**
- * Floating liquid-glass back header used by the editor and the Settings
- * subpages: circular glass back button plus bare bold title on the canvas,
- * with the same subtle light-mode title shadow as the main top bar. Sits on
- * zIndex 10 above scrolling content (zIndex 0).
+ * Shared floating liquid-glass top bar used by the main scaffold, Settings
+ * subpages, and the editor: optional glass back button, bold title with an
+ * optional ICO badge, and optional trailing glass actions. Sits on zIndex 10
+ * above scrolling content (zIndex 0).
  */
 @Composable
-fun FloatingBackHeader(
+fun LiquidTopBar(
     title: String,
-    onBack: () -> Unit,
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
-    endPadding: Dp = 16.dp,
+    onBack: (() -> Unit)? = null,
+    badge: String? = null,
+    actions: (@Composable () -> Unit)? = null,
 ) {
     val strings = xyz.mp3martin.defakto.domain.appStrings()
-    // 64.dp row below the status bar, matching the main TopAppBar height so
-    // the back circle and title share the Drive/Search centerline.
+    // 64.dp row below the status bar, matching the historical TopAppBar height
+    // so the back/action circles and title share one centerline.
     Row(
         modifier.fillMaxWidth().zIndex(10f)
             .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
             .height(64.dp)
-            .padding(start = 16.dp, end = endPadding),
+            .padding(start = 16.dp, end = if (actions != null) 8.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        LiquidTopBarIconButton(onClick = onBack, backdrop = backdrop) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.backWord, tint = MaterialTheme.colorScheme.onSurface)
+        if (onBack != null) {
+            LiquidTopBarIconButton(onClick = onBack, backdrop = backdrop) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.backWord, tint = MaterialTheme.colorScheme.onSurface)
+            }
         }
-        Text(
-            title,
+        Row(
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontWeight = FontWeight.Bold,
-                shadow = if (MaterialTheme.colorScheme.background.luminance() >= 0.5f) {
-                    Shadow(color = Color.Black.copy(alpha = 0.15f), offset = Offset(0f, 1.5f), blurRadius = 4f)
-                } else {
-                    null
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Light mode only: a faint shadow lifts the dark title over cards.
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    shadow = if (MaterialTheme.colorScheme.background.luminance() >= 0.5f) {
+                        Shadow(color = Color.Black.copy(alpha = 0.15f), offset = Offset(0f, 1.5f), blurRadius = 4f)
+                    } else {
+                        null
+                    }
+                ),
+                maxLines = 1,
+            )
+            if (!badge.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(badge, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            ),
-            maxLines = 1,
-        )
+            }
+        }
+        if (actions != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                actions()
+            }
+        }
     }
 }
 
