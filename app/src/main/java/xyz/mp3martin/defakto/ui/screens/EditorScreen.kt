@@ -41,7 +41,17 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
@@ -89,7 +99,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -1068,6 +1077,8 @@ private fun InvoicePreview(
     }
 }
 
+private data class RenderedPreview(val bitmap: android.graphics.Bitmap, val pageCount: Int)
+
 @Composable
 private fun RealInvoicePreview(
     settings: xyz.mp3martin.defakto.data.db.AppSettings?,
@@ -1095,16 +1106,24 @@ private fun RealInvoicePreview(
     val strings = xyz.mp3martin.defakto.domain.appStrings()
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var rendering by remember { mutableStateOf(false) }
+    var pageCount by remember { mutableStateOf(1) }
+    var currentPage by remember { mutableStateOf(0) }
+    var previewWidthPx by remember { mutableStateOf(720) }
+    var highResBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var showFullscreen by remember { mutableStateOf(false) }
     val itemsSnapshot = items.joinToString(";") { "${it.description}|${it.quantity}|${it.unit}|${it.price}|${it.vatRate}" }
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(595f / 842f)
+            .clip(RoundedCornerShape(6.dp))
             .background(Color.White, RoundedCornerShape(6.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp)),
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp))
+            .clickable { showFullscreen = true },
     ) {
         val widthPx = with(density) { maxWidth.toPx().toInt().coerceAtLeast(240) }
+        previewWidthPx = widthPx
         LaunchedEffect(
             widthPx, settings, entryId, isInvoice, displayNumber, clientName, clientStreet, clientCity,
             clientZip, clientIco, clientDic, issueDate, duzpDate, dueDate, paymentMethod,
@@ -1135,9 +1154,13 @@ private fun RealInvoicePreview(
                     noteAfter = noteAfter,
                     items = items,
                     isVatPayerNow = isVatPayerNow,
+                    pageIndex = 0,
                 )
             }
-            if (result != null) bitmap = result
+            if (result != null) {
+                bitmap = result.bitmap
+                pageCount = result.pageCount
+            }
             rendering = false
         }
 
@@ -1145,12 +1168,151 @@ private fun RealInvoicePreview(
             Image(
                 bitmap = bitmap!!.asImageBitmap(),
                 contentDescription = strings.previewTitle,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(6.dp)),
             )
         } else {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (rendering) CircularProgressIndicator(modifier = Modifier.size(28.dp))
                 else Text(strings.previewTitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+
+    if (showFullscreen) {
+        var scale by remember { mutableStateOf(1f) }
+        var offset by remember { mutableStateOf(Offset.Zero) }
+        LaunchedEffect(showFullscreen) {
+            scale = 1f
+            offset = Offset.Zero
+        }
+        LaunchedEffect(showFullscreen, currentPage, previewWidthPx, settings, entryId, isInvoice, displayNumber, clientName, clientStreet, clientCity, clientZip, clientIco, clientDic, issueDate, duzpDate, dueDate, paymentMethod, variableSymbol, noteBefore, noteAfter, itemsSnapshot, isVatPayerNow) {
+            if (!showFullscreen) {
+                highResBitmap?.recycle()
+                highResBitmap = null
+                return@LaunchedEffect
+            }
+            highResBitmap?.recycle()
+            highResBitmap = null
+            val targetWidth = (previewWidthPx * 2).coerceIn(1200, 2400)
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                renderInvoicePreviewBitmap(
+                    context = context,
+                    widthPx = targetWidth,
+                    settings = settings,
+                    entryId = entryId,
+                    isInvoice = isInvoice,
+                    displayNumber = displayNumber,
+                    clientName = clientName,
+                    clientStreet = clientStreet,
+                    clientCity = clientCity,
+                    clientZip = clientZip,
+                    clientIco = clientIco,
+                    clientDic = clientDic,
+                    issueDate = issueDate,
+                    duzpDate = duzpDate,
+                    dueDate = dueDate,
+                    paymentMethod = paymentMethod,
+                    variableSymbol = variableSymbol,
+                    noteBefore = noteBefore,
+                    noteAfter = noteAfter,
+                    items = items,
+                    isVatPayerNow = isVatPayerNow,
+                    pageIndex = currentPage,
+                )
+            }
+            if (result != null) {
+                highResBitmap = result.bitmap
+                pageCount = result.pageCount
+            }
+        }
+        Dialog(
+            onDismissRequest = { showFullscreen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black),
+            ) {
+                val displayBitmap = highResBitmap ?: bitmap
+                if (displayBitmap != null) {
+                    Image(
+                        bitmap = displayBitmap.asImageBitmap(),
+                        contentDescription = strings.previewTitle,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(displayBitmap) {
+                                val viewport = size
+                                detectTransformGestures { _, pan, zoom, _ ->
+                                    val newScale = (scale * zoom).coerceIn(1f, 4f)
+                                    val maxX = (newScale - 1f) * viewport.width / 2f
+                                    val maxY = (newScale - 1f) * viewport.height / 2f
+                                    offset = if (newScale == 1f) Offset.Zero else Offset(
+                                        (offset.x + pan.x).coerceIn(-maxX, maxX),
+                                        (offset.y + pan.y).coerceIn(-maxY, maxY),
+                                    )
+                                    scale = newScale
+                                }
+                            }
+                            .pointerInput(displayBitmap) {
+                                detectTapGestures(
+                                    onDoubleTap = {
+                                        if (scale > 1f) {
+                                            scale = 1f
+                                            offset = Offset.Zero
+                                        } else {
+                                            scale = 2.5f
+                                            offset = Offset.Zero
+                                        }
+                                    },
+                                )
+                            }
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = offset.x
+                                translationY = offset.y
+                            },
+                    )
+                } else {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
+                IconButton(
+                    onClick = { showFullscreen = false },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp),
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White)
+                }
+                if (pageCount > 1) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(
+                            onClick = { if (currentPage > 0) currentPage-- },
+                            enabled = currentPage > 0,
+                        ) {
+                            Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous page", tint = Color.White)
+                        }
+                        Text("${currentPage + 1} / $pageCount", color = Color.White)
+                        IconButton(
+                            onClick = { if (currentPage < pageCount - 1) currentPage++ },
+                            enabled = currentPage < pageCount - 1,
+                        ) {
+                            Icon(Icons.Filled.ChevronRight, contentDescription = "Next page", tint = Color.White)
+                        }
+                    }
+                }
             }
         }
     }
@@ -1178,7 +1340,8 @@ private fun renderInvoicePreviewBitmap(
     noteAfter: String,
     items: List<ItemForm>,
     isVatPayerNow: Boolean,
-): Bitmap? {
+    pageIndex: Int = 0,
+): RenderedPreview? {
     val s = settings ?: return null
     val nowItems = items.mapIndexed { idx, form ->
         val qty = CzFormat.parseQuantity(form.quantity) ?: 0.0
@@ -1237,7 +1400,9 @@ private fun renderInvoicePreviewBitmap(
         pfd.close()
         return null
     }
-    val page = renderer.openPage(0)
+    val pageCount = renderer.pageCount
+    if (pageIndex !in 0 until pageCount) { renderer.close(); pfd.close(); return null }
+    val page = renderer.openPage(pageIndex)
     val scale = widthPx.toFloat() / page.width.toFloat()
     val height = (page.height * scale).toInt().coerceAtLeast(1)
     val bitmap = Bitmap.createBitmap(widthPx, height, Bitmap.Config.ARGB_8888)
@@ -1247,6 +1412,6 @@ private fun renderInvoicePreviewBitmap(
     page.close()
     renderer.close()
     pfd.close()
-    return bitmap
+    return RenderedPreview(bitmap, pageCount)
 }
 

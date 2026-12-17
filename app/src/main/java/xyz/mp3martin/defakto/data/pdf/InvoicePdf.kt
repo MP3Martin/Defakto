@@ -229,13 +229,13 @@ object InvoicePdfRenderer {
                 if (supplier.street.isNotBlank()) { canvas.drawText(supplier.street, MARGIN, ly, paint(10.5f, DARK)); ly += 13f }
                 canvas.drawText("${supplier.zip} ${supplier.city}".trim(), MARGIN, ly, paint(10.5f, DARK)); ly += 13f
                 if (supplier.ico.isNotBlank()) {
-                    canvas.drawText("ICO: ", MARGIN, ly, paint(9f, MUTED))
-                    val icoW = paint(9f, MUTED).measureText("ICO: ")
+                    canvas.drawText("IČO: ", MARGIN, ly, paint(9f, MUTED).apply { letterSpacing = 0.04f; isSubpixelText = true })
+                    val icoW = paint(9f, MUTED).apply { letterSpacing = 0.04f; isSubpixelText = true }.measureText("IČO: ")
                     canvas.drawText(supplier.ico, MARGIN + icoW, ly, paint(10.5f, DARK)); ly += 13f
                 }
                 if (supplier.isVatPayer && !supplier.dic.isNullOrBlank()) {
-                    canvas.drawText("DIC: ", MARGIN, ly, paint(9f, MUTED))
-                    val dicW = paint(9f, MUTED).measureText("DIC: ")
+                    canvas.drawText("DIČ: ", MARGIN, ly, paint(9f, MUTED).apply { letterSpacing = 0.04f; isSubpixelText = true })
+                    val dicW = paint(9f, MUTED).apply { letterSpacing = 0.04f; isSubpixelText = true }.measureText("DIČ: ")
                     canvas.drawText(supplier.dic.orEmpty(), MARGIN + dicW, ly, paint(10.5f, DARK, bold = true)); ly += 13f
                 }
                 if (supplier.registerNote.isNotBlank()) {
@@ -254,13 +254,13 @@ object InvoicePdfRenderer {
                 if (data.entry.clientStreet.isNotBlank()) { canvas.drawText(data.entry.clientStreet, clientX, ry, paint(10.5f, DARK)); ry += 13f }
                 canvas.drawText("${data.entry.clientZip} ${data.entry.clientCity}".trim(), clientX, ry, paint(10.5f, DARK)); ry += 13f
                 if (data.entry.clientIco.isNotBlank()) {
-                    canvas.drawText("ICO: ", clientX, ry, paint(9f, MUTED))
-                    val icoW = paint(9f, MUTED).measureText("ICO: ")
+                    canvas.drawText("IČO: ", clientX, ry, paint(9f, MUTED).apply { letterSpacing = 0.04f; isSubpixelText = true })
+                    val icoW = paint(9f, MUTED).apply { letterSpacing = 0.04f; isSubpixelText = true }.measureText("IČO: ")
                     canvas.drawText(data.entry.clientIco, clientX + icoW, ry, paint(10.5f, DARK)); ry += 13f
                 }
                 if (!data.entry.clientDic.isNullOrBlank()) {
-                    canvas.drawText("DIC: ", clientX, ry, paint(9f, MUTED))
-                    val dicW = paint(9f, MUTED).measureText("DIC: ")
+                    canvas.drawText("DIČ: ", clientX, ry, paint(9f, MUTED).apply { letterSpacing = 0.04f; isSubpixelText = true })
+                    val dicW = paint(9f, MUTED).apply { letterSpacing = 0.04f; isSubpixelText = true }.measureText("DIČ: ")
                     canvas.drawText(data.entry.clientDic, clientX + dicW, ry, paint(10.5f, DARK)); ry += 13f
                 }
                 val clientBottom = ry
@@ -277,7 +277,14 @@ object InvoicePdfRenderer {
                 val metaValueY2 = metaLabelY2 + 13f
 
                 fun metaLabel(x: Float, yl: Float, text: String) {
-                    canvas.drawText(text, x, yl, paint(6.6f, MUTED, bold = true))
+                    val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        textSize = 6.6f
+                        color = MUTED
+                        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                        letterSpacing = 0.09f
+                        isSubpixelText = true
+                    }
+                    canvas.drawText(text.uppercase(), x, yl, labelPaint)
                 }
                 fun metaValue(x: Float, yl: Float, text: String, bold: Boolean = false) {
                     canvas.drawText(text, x, yl, paint(8.1f, DARK, bold = bold))
@@ -327,7 +334,7 @@ object InvoicePdfRenderer {
             }
 
             // ---------- items table ----------
-            val headerPaint = paint(9f, MUTED)
+            val headerPaint = paint(9f, MUTED).apply { letterSpacing = 0.04f; isSubpixelText = true }
             val rule = Paint().apply { color = DARK; strokeWidth = 1f }
             val lightRule = Paint().apply { color = BORDER; strokeWidth = 0.7f }
             val colQtyX = MARGIN + 250f
@@ -392,7 +399,7 @@ object InvoicePdfRenderer {
                         canvas.drawText(labels.qrLabel, tx, y + 20f, paint(10.3f, ACCENT, bold = true))
                         canvas.drawText(CzFormat.czkMoneyWithSuffix(totalHalere), tx, y + 35f, paint(9.4f, MUTED))
                         if (data.entry.variableSymbol.isNotBlank()) {
-                            canvas.drawText("VS ${data.entry.variableSymbol}", tx, y + 49f, paint(9f, MUTED))
+                            canvas.drawText("VS ${data.entry.variableSymbol}", tx, y + 49f, paint(9f, MUTED).apply { letterSpacing = 0.04f; isSubpixelText = true })
                         }
                     }
                 }
@@ -410,14 +417,17 @@ object InvoicePdfRenderer {
                 )
                 canvas.drawText(
                     labels.issuedByFmt.format(supplier.name), rightEdge, issuedY,
-                    paint(8.2f, MUTED, align = Paint.Align.RIGHT),
+                    paint(8.2f, MUTED, align = Paint.Align.RIGHT).apply {
+                        letterSpacing = 0.04f
+                        isSubpixelText = true
+                    },
                 )
             }
 
             // ---------- footer ----------
             val footerRule = Paint().apply { color = BORDER; strokeWidth = 0.7f }
             canvas.drawLine(MARGIN, PAGE_H - 56f, PAGE_W - MARGIN, PAGE_H - 56f, footerRule)
-            canvas.drawText(labels.issuedInApp, MARGIN, PAGE_H - 38f, paint(9f, MUTED))
+            canvas.drawText(labels.issuedInApp, MARGIN, PAGE_H - 38f, paint(9f, MUTED).apply { letterSpacing = 0.04f; isSubpixelText = true })
             canvas.drawText(
                 "${labels.pageWord} ${pageIndex + 1}/$totalPages", PAGE_W - MARGIN, PAGE_H - 38f,
                 paint(9f, MUTED, align = Paint.Align.RIGHT),
