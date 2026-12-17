@@ -33,7 +33,7 @@ data class AppColors(
 private val DarkAppColors = AppColors(
     success = Emerald,
     warning = StatusWarning,
-    previewAccent = Accent,
+    previewAccent = PdfAccent,
     previewInk = PreviewInk,
     previewMuted = PreviewMuted,
     previewBorder = PreviewBorder,
@@ -53,7 +53,7 @@ private val DarkAppColors = AppColors(
 private val LightAppColors = AppColors(
     success = EmeraldDark,
     warning = StatusWarning,
-    previewAccent = Accent,
+    previewAccent = PdfAccent,
     previewInk = PreviewInk,
     previewMuted = PreviewMuted,
     previewBorder = PreviewBorder,

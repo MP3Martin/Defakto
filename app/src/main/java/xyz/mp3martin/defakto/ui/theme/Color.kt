@@ -43,3 +43,6 @@ val ChipUnselectedBorderLight = Color(0xFFCBD3DF)
 val PreviewInk = Ink900
 val PreviewMuted = MutedLight
 val PreviewBorder = BorderLight
+// PDF accent: shifted from #B45309 toward the brand amber, still 4.54:1 on white
+// so it stays legible on paper and prints as a distinct dark gray.
+val PdfAccent = Color(0xFFBD5A09)

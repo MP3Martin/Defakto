@@ -3,10 +3,10 @@ package xyz.mp3martin.defakto.data.pdf
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import xyz.mp3martin.defakto.ui.theme.Accent
 import xyz.mp3martin.defakto.ui.theme.BorderLight
 import xyz.mp3martin.defakto.ui.theme.Ink900
 import xyz.mp3martin.defakto.ui.theme.MutedLight
+import xyz.mp3martin.defakto.ui.theme.PdfAccent
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -80,15 +80,16 @@ private data class PdfLabels(
 }
 
 /**
- * Native A4 (595 x 842 pt) invoice renderer matching the reference layout:
- * terracotta accent #B45309, dark text #111827, muted #6B7280, borders #E5E7EB.
+ * Native A4 (595 x 842 pt) invoice renderer.
+ * Palette: PDF accent #BD5A09 (brand-shifted amber, dark enough for paper and
+ * grayscale printing), dark text #111827, muted #6B7280, borders #E5E7EB.
  */
 object InvoicePdfRenderer {
 
     const val PAGE_W = 595
     const val PAGE_H = 842
     private const val MARGIN = 48f
-    private val ACCENT = Accent.toArgb()
+    private val ACCENT = PdfAccent.toArgb()
     private val DARK = Ink900.toArgb()
     private val MUTED = MutedLight.toArgb()
     private val BORDER = BorderLight.toArgb()
@@ -184,21 +185,33 @@ object InvoicePdfRenderer {
             val isLast = pageIndex == totalPages - 1
             var y: Float
 
+            // subtle page frame + brand top bar, like the Frame Pro proposal
+            val framePaint = Paint().apply {
+                color = BORDER
+                style = Paint.Style.STROKE
+                strokeWidth = 0.8f
+            }
+            canvas.drawRect(RectF(26f, 26f, PAGE_W - 26f, PAGE_H - 26f), framePaint)
+            if (isFirst) {
+                val topBarPaint = Paint().apply { color = ACCENT; style = Paint.Style.FILL }
+                canvas.drawRect(RectF(26f, 26f, 78f, 31f), topBarPaint)
+            }
+
             // ---------- header ----------
             if (isFirst) {
                 canvas.drawText(
                     if (data.entry.isInvoice) labels.invoiceTitleFmt.format(data.entry.displayNumber)
                     else labels.jobTitleFmt.format(data.entry.displayNumber),
-                    MARGIN, 72f, paint(20f, DARK, bold = true),
+                    MARGIN, 72f, paint(19f, DARK, bold = true),
                 )
                 canvas.drawText(
                     if (supplier.isVatPayer) labels.vatNote else labels.nonVatNote,
-                    MARGIN, 94f, paint(10f, MUTED),
+                    MARGIN, 90f, paint(8.4f, MUTED),
                 )
-                val namePaint = paint(12f, ACCENT, bold = true, align = Paint.Align.RIGHT)
-                canvas.drawText(supplier.name, PAGE_W - MARGIN, 68f, namePaint)
-                val line = Paint().apply { color = ACCENT; strokeWidth = 2.5f }
-                canvas.drawLine(MARGIN, 108f, PAGE_W - MARGIN, 108f, line)
+                val namePaint = paint(10.8f, DARK, bold = true, align = Paint.Align.RIGHT)
+                canvas.drawText(supplier.name, PAGE_W - MARGIN, 64f, namePaint)
+                val line = Paint().apply { color = ACCENT; strokeWidth = 1.8f }
+                canvas.drawLine(MARGIN, 101f, PAGE_W - MARGIN, 101f, line)
                 y = 124f
             } else {
                 canvas.drawText(labels.continuationFmt.format(data.entry.displayNumber), MARGIN, 56f, paint(13f, DARK, bold = true))
@@ -207,105 +220,100 @@ object InvoicePdfRenderer {
                 y = 84f
             }
 
-            // ---------- two rounded boxes (first page only) ----------
+            // ---------- party columns + metadata strip (first page only) ----------
             if (isFirst) {
-                val boxW = 242f
-                val label = paint(9f, MUTED)
-                val bold = paint(12f, DARK, bold = true)
-                val normal = paint(11f, DARK)
-                val mutedSmall = paint(10f, MUTED)
-                // Box height follows the actual content so nothing spills over the border.
-                val showSupplierDic = supplier.isVatPayer && !supplier.dic.isNullOrBlank()
-                val noteLines = if (supplier.registerNote.isNotBlank())
-                    wrap(mutedSmall, supplier.registerNote, boxW - 28f).size else 0
-                val supplierLines = 2 + (if (supplier.street.isNotBlank()) 1 else 0) + 1 +
-                    (if (supplier.ico.isNotBlank()) 1 else 0) +
-                    (if (showSupplierDic) 1 else 0) + noteLines +
-                    (if (supplier.email.isNotBlank()) 1 else 0) +
-                    (if (supplier.phone.isNotBlank()) 1 else 0)
-                val clientLines = 2 + (if (data.entry.clientStreet.isNotBlank()) 1 else 0) + 1 +
-                    (if (data.entry.clientIco.isNotBlank()) 1 else 0) +
-                    (if (!data.entry.clientDic.isNullOrBlank()) 1 else 0)
-                val boxH = 36f + maxOf(supplierLines, clientLines) * 15.5f
-                drawRoundedBox(canvas, MARGIN, y, boxW, boxH)
-                drawRoundedBox(canvas, MARGIN + boxW + 15f, y, boxW, boxH)
-
-                var ly = y + 22f
-                canvas.drawText(labels.supplier, MARGIN + 14f, ly, label); ly += 18f
-                canvas.drawText(supplier.name, MARGIN + 14f, ly, bold); ly += 16f
-                if (supplier.street.isNotBlank()) { canvas.drawText(supplier.street, MARGIN + 14f, ly, normal); ly += 15f }
-                canvas.drawText("${supplier.zip} ${supplier.city}".trim(), MARGIN + 14f, ly, normal); ly += 15f
+                val supplierStart = y
+                var ly = supplierStart
+                canvas.drawText(labels.supplier, MARGIN, ly, paint(8f, MUTED, bold = true)); ly += 16f
+                canvas.drawText(supplier.name, MARGIN, ly, paint(10.5f, DARK, bold = true)); ly += 14f
+                if (supplier.street.isNotBlank()) { canvas.drawText(supplier.street, MARGIN, ly, paint(10.5f, DARK)); ly += 13f }
+                canvas.drawText("${supplier.zip} ${supplier.city}".trim(), MARGIN, ly, paint(10.5f, DARK)); ly += 13f
                 if (supplier.ico.isNotBlank()) {
-                    canvas.drawText("IČO: ", MARGIN + 14f, ly, mutedSmall)
-                    val icoW = mutedSmall.measureText("IČO: ")
-                    canvas.drawText(supplier.ico, MARGIN + 14f + icoW, ly, normal); ly += 15f
+                    canvas.drawText("ICO: ", MARGIN, ly, paint(9f, MUTED))
+                    val icoW = paint(9f, MUTED).measureText("ICO: ")
+                    canvas.drawText(supplier.ico, MARGIN + icoW, ly, paint(10.5f, DARK)); ly += 13f
                 }
-                if (showSupplierDic) {
-                    canvas.drawText("DIČ: ", MARGIN + 14f, ly, mutedSmall)
-                    val dicW = mutedSmall.measureText("DIČ: ")
-                    canvas.drawText(supplier.dic.orEmpty(), MARGIN + 14f + dicW, ly, bold); ly += 15f
+                if (supplier.isVatPayer && !supplier.dic.isNullOrBlank()) {
+                    canvas.drawText("DIC: ", MARGIN, ly, paint(9f, MUTED))
+                    val dicW = paint(9f, MUTED).measureText("DIC: ")
+                    canvas.drawText(supplier.dic.orEmpty(), MARGIN + dicW, ly, paint(10.5f, DARK, bold = true)); ly += 13f
                 }
                 if (supplier.registerNote.isNotBlank()) {
-                    for (lineText in wrap(mutedSmall, supplier.registerNote, boxW - 28f)) {
-                        canvas.drawText(lineText, MARGIN + 14f, ly, mutedSmall); ly += 13f
+                    for (lineText in wrap(paint(8.5f, MUTED), supplier.registerNote, 248f)) {
+                        canvas.drawText(lineText, MARGIN, ly, paint(8.5f, MUTED)); ly += 11f
                     }
                 }
-                if (supplier.email.isNotBlank()) { canvas.drawText(supplier.email, MARGIN + 14f, ly, normal); ly += 15f }
-                if (supplier.phone.isNotBlank()) canvas.drawText(supplier.phone, MARGIN + 14f, ly, normal)
+                if (supplier.email.isNotBlank()) { canvas.drawText(supplier.email, MARGIN, ly, paint(10.5f, DARK)); ly += 13f }
+                if (supplier.phone.isNotBlank()) { canvas.drawText(supplier.phone, MARGIN, ly, paint(10.5f, DARK)); ly += 13f }
+                val supplierBottom = ly
 
-                var ry = y + 22f
-                val rx = MARGIN + boxW + 15f + 14f
-                canvas.drawText(labels.customer, rx, ry, label); ry += 18f
-                canvas.drawText(data.entry.clientName, rx, ry, bold); ry += 16f
-                if (data.entry.clientStreet.isNotBlank()) { canvas.drawText(data.entry.clientStreet, rx, ry, normal); ry += 15f }
-                canvas.drawText("${data.entry.clientZip} ${data.entry.clientCity}".trim(), rx, ry, normal); ry += 15f
+                val clientX = 321f
+                var ry = supplierStart
+                canvas.drawText(labels.customer, clientX, ry, paint(8f, MUTED, bold = true)); ry += 16f
+                canvas.drawText(data.entry.clientName, clientX, ry, paint(10.5f, DARK, bold = true)); ry += 14f
+                if (data.entry.clientStreet.isNotBlank()) { canvas.drawText(data.entry.clientStreet, clientX, ry, paint(10.5f, DARK)); ry += 13f }
+                canvas.drawText("${data.entry.clientZip} ${data.entry.clientCity}".trim(), clientX, ry, paint(10.5f, DARK)); ry += 13f
                 if (data.entry.clientIco.isNotBlank()) {
-                    canvas.drawText("IČO: ", rx, ry, mutedSmall)
-                    val icoW = mutedSmall.measureText("IČO: ")
-                    canvas.drawText(data.entry.clientIco, rx + icoW, ry, normal); ry += 15f
+                    canvas.drawText("ICO: ", clientX, ry, paint(9f, MUTED))
+                    val icoW = paint(9f, MUTED).measureText("ICO: ")
+                    canvas.drawText(data.entry.clientIco, clientX + icoW, ry, paint(10.5f, DARK)); ry += 13f
                 }
                 if (!data.entry.clientDic.isNullOrBlank()) {
-                    canvas.drawText("DIČ: ", rx, ry, mutedSmall)
-                    val dicW = mutedSmall.measureText("DIČ: ")
-                    canvas.drawText(data.entry.clientDic, rx + dicW, ry, normal)
+                    canvas.drawText("DIC: ", clientX, ry, paint(9f, MUTED))
+                    val dicW = paint(9f, MUTED).measureText("DIC: ")
+                    canvas.drawText(data.entry.clientDic, clientX + dicW, ry, paint(10.5f, DARK)); ry += 13f
                 }
-                y += boxH + 18f
+                val clientBottom = ry
+                val partyBottom = maxOf(supplierBottom, clientBottom)
+                val dividerPaint = Paint().apply { color = BORDER; strokeWidth = 0.7f }
+                canvas.drawLine(303f, supplierStart, 303f, partyBottom, dividerPaint)
 
-                // ---------- payment & date metadata ----------
-                val mLabel = paint(11f, MUTED)
-                val mValue = paint(11f, DARK)
-                val mValueBold = paint(11f, DARK, bold = true)
-                val leftX = MARGIN
-                val midX = MARGIN + 124f
-                val rightX = MARGIN + 342f
-                val rightValX = MARGIN + 442f
-                var my = y
-                fun metaRow(label: String, value: String, bold: Boolean = false) {
-                    canvas.drawText(label, leftX, my, mLabel)
-                    canvas.drawText(value, midX, my, if (bold) mValueBold else mValue)
-                    my += 16f
+                val compactPadding = if (partyBottom > 180f) 16f else 24f
+                var my = partyBottom + compactPadding
+                val metaLabelY1 = my + 18f
+                val metaValueY1 = my + 31f
+                val metaLabelY2 = my + 50f
+                val metaValueY2 = my + 63f
+
+                fun metaLabel(x: Float, yl: Float, text: String) {
+                    canvas.drawText(text, x, yl, paint(6.6f, MUTED, bold = true))
                 }
-                if (supplier.bankAccount.isNotBlank()) metaRow(labels.bankAccount, supplier.bankAccount, bold = true)
-                if (supplier.iban.isNotBlank()) metaRow(labels.iban, CzechIban.formatIban(supplier.iban))
-                if (supplier.swift.isNotBlank()) metaRow(labels.swift, supplier.swift)
-                if (data.entry.isInvoice) metaRow(labels.variableSymbol, data.entry.variableSymbol, bold = true)
-                metaRow(labels.constantSymbol, data.entry.supplierConstantSymbol.ifBlank { data.settings.constantSymbol })
-                metaRow(
-                    labels.paymentMethod,
-                    if (data.entry.paymentMethod == PaymentMethod.CASH.name) labels.cash else labels.bankTransfer,
-                )
-                var dy = y
-                canvas.drawText(labels.issueDate, rightX, dy, mLabel)
-                canvas.drawText(CzFormat.date(data.entry.issueDate), rightValX, dy, mValue); dy += 16f
+                fun metaValue(x: Float, yl: Float, text: String, bold: Boolean = false) {
+                    canvas.drawText(text, x, yl, paint(8.1f, DARK, bold = bold))
+                }
+
+                if (supplier.bankAccount.isNotBlank()) {
+                    metaLabel(MARGIN, metaLabelY1, labels.bankAccount)
+                    metaValue(MARGIN, metaValueY1, supplier.bankAccount, bold = true)
+                }
+                if (supplier.iban.isNotBlank()) {
+                    metaLabel(202f, metaLabelY1, labels.iban)
+                    metaValue(202f, metaValueY1, CzechIban.formatIban(supplier.iban))
+                }
+                if (supplier.swift.isNotBlank()) {
+                    metaLabel(382f, metaLabelY1, labels.swift)
+                    metaValue(382f, metaValueY1, supplier.swift)
+                }
+                if (data.entry.isInvoice) {
+                    metaLabel(MARGIN, metaLabelY2, labels.variableSymbol)
+                    metaValue(MARGIN, metaValueY2, data.entry.variableSymbol, bold = true)
+                }
+                metaLabel(132f, metaLabelY2, labels.constantSymbol)
+                metaValue(132f, metaValueY2, data.entry.supplierConstantSymbol.ifBlank { data.settings.constantSymbol })
+                metaLabel(236f, metaLabelY2, labels.paymentMethod)
+                metaValue(236f, metaValueY2, if (data.entry.paymentMethod == PaymentMethod.CASH.name) labels.cash else labels.bankTransfer)
+                metaLabel(365f, metaLabelY2, labels.issueDate)
+                metaValue(365f, metaValueY2, CzFormat.date(data.entry.issueDate))
                 if (supplier.isVatPayer) {
-                    canvas.drawText(labels.duzp, rightX, dy, mLabel)
-                    canvas.drawText(CzFormat.date(data.entry.duzpDate ?: data.entry.issueDate), rightValX, dy, mValue); dy += 16f
+                    metaLabel(420f, metaLabelY2, labels.duzp)
+                    metaValue(420f, metaValueY2, CzFormat.date(data.entry.duzpDate ?: data.entry.issueDate))
                 }
                 if (data.entry.dueDate != null) {
-                    canvas.drawText(labels.dueDate, rightX, dy, mLabel)
-                    canvas.drawText(CzFormat.date(data.entry.dueDate), rightValX, dy, mValueBold); dy += 16f
+                    val dueX = if (supplier.isVatPayer) 485f else 458f
+                    metaLabel(dueX, metaLabelY2, labels.dueDate)
+                    metaValue(dueX, metaValueY2, CzFormat.date(data.entry.dueDate), bold = true)
                 }
-                y = maxOf(my, dy) + 18f
+                y = metaValueY2 + 26f
             }
 
             // ---------- notes before items ----------
@@ -364,7 +372,7 @@ object InvoicePdfRenderer {
             // ---------- bottom block (last page) ----------
             if (isLast) {
                 y += 18f
-                val qrSize = 110f
+                val qrSize = 92f
                 if (showQr) {
                     val payload = runCatching {
                         Spayd.build(
@@ -380,42 +388,28 @@ object InvoicePdfRenderer {
                     if (bmp != null) {
                         canvas.drawBitmap(bmp, null, RectF(MARGIN, y, MARGIN + qrSize, y + qrSize), Paint(Paint.FILTER_BITMAP_FLAG))
                         val tx = MARGIN + qrSize + 14f
-                        canvas.drawText(labels.qrLabel, tx, y + 26f, paint(11f, DARK, bold = true))
-                        canvas.drawText(CzFormat.czkMoneyWithSuffix(totalHalere), tx, y + 42f, paint(10.5f, MUTED))
+                        canvas.drawText(labels.qrLabel, tx, y + 20f, paint(10.3f, ACCENT, bold = true))
+                        canvas.drawText(CzFormat.czkMoneyWithSuffix(totalHalere), tx, y + 35f, paint(9.4f, MUTED))
                         if (data.entry.variableSymbol.isNotBlank()) {
-                            canvas.drawText("VS ${data.entry.variableSymbol}", tx, y + 58f, paint(10.5f, MUTED))
+                            canvas.drawText("VS ${data.entry.variableSymbol}", tx, y + 49f, paint(9f, MUTED))
                         }
                     }
                 }
-                // total block on the right
-                val lineY = y + qrSize - upperOffset(showQr)
-                if (supplier.isVatPayer) {
-                    val rows = mutableListOf<Pair<String, Long>>()
-                    rows.add(labels.baseLabel to vatBreakdown.baseHalere)
-                    vatBreakdown.perRate.forEach { (rate, pair) -> rows.add(labels.vatLabelFmt.format(rate) to pair.second) }
-                    var by = lineY - 12f - (rows.size - 1) * 16f
-                    rows.forEach { (rowLabel, amount) ->
-                        canvas.drawText(rowLabel, MARGIN + 220f, by, paint(10.5f, MUTED))
-                        canvas.drawText(
-                            CzFormat.czkMoneyWithSuffix(amount), rightEdge, by,
-                            paint(10.5f, DARK, align = Paint.Align.RIGHT),
-                        )
-                        by += 16f
-                    }
-                }
-                val totalRule = Paint().apply { color = DARK; strokeWidth = 2f }
-                canvas.drawLine(MARGIN + 220f, lineY, rightEdge, lineY, totalRule)
+                val totalLabelY = y + 12f
+                val totalLineY = y + 22f
+                val totalAmountY = y + 55f
+                val issuedY = y + 83f
+                val totalLabel = if (supplier.isVatPayer) labels.totalWithVat else labels.totalToPay
+                canvas.drawText(totalLabel.uppercase(), 330f, totalLabelY, paint(7.6f, ACCENT))
+                val totalRule = Paint().apply { color = ACCENT; strokeWidth = 1.15f }
+                canvas.drawLine(330f, totalLineY, rightEdge, totalLineY, totalRule)
                 canvas.drawText(
-                    if (supplier.isVatPayer) labels.totalWithVat else labels.totalToPay,
-                    MARGIN + 220f, lineY + 24f, paint(15f, ACCENT, bold = true),
+                    CzFormat.czkMoneyWithSuffix(totalHalere), rightEdge, totalAmountY,
+                    paint(20f, DARK, bold = true, align = Paint.Align.RIGHT),
                 )
                 canvas.drawText(
-                    CzFormat.czkMoneyWithSuffix(totalHalere), rightEdge, lineY + 24f,
-                    paint(15f, ACCENT, bold = true, align = Paint.Align.RIGHT),
-                )
-                canvas.drawText(
-                    labels.issuedByFmt.format(supplier.name), rightEdge, lineY + 52f,
-                    paint(10.5f, MUTED, align = Paint.Align.RIGHT),
+                    labels.issuedByFmt.format(supplier.name), rightEdge, issuedY,
+                    paint(8.2f, MUTED, align = Paint.Align.RIGHT),
                 )
             }
 
