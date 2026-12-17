@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.FlowRow
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
@@ -741,25 +743,19 @@ fun EditorScreen(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // --- live A4 preview ---
             Text(strings.previewTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            if (previewReady) InvoicePreview(
-                settingsName = s?.name.orEmpty(),
-                supplierDic = s?.dic.orEmpty(),
-                isVatPayer = s?.isVatPayer ?: false,
+            if (previewReady) RealInvoicePreview(
+                settings = s,
+                entryId = entryId,
+                isInvoice = isInvoice,
                 displayNumber = previewNumber,
                 clientName = clientName, clientStreet = clientStreet, clientCity = clientCity, clientZip = clientZip,
                 clientIco = clientIco, clientDic = clientDic,
                 issueDate = issueDate, duzpDate = duzpDate ?: issueDate, dueDate = dueDate,
-                isInvoice = isInvoice,
                 paymentMethod = paymentMethod,
-                iban = s?.iban.orEmpty(),
                 variableSymbol = vs,
-                items = items.map { Triple(it.description, itemHalere(it).third, CzFormat.czkMoneyWithSuffix(it.thirdOrSelf(itemHalere(it)))) },
-                totalHalere = totalHalere,
-                showQr = showQrPreview,
-                vatRows = if (isVatPayerNow) {
-                    listOf(strings.previewBaseLabel to vatBreakdown.baseHalere) +
-                        vatBreakdown.perRate.map { (rate, pair) -> strings.previewVatLabelFmt.format(rate) to pair.second }
-                } else emptyList(),
+                noteBefore = noteBefore, noteAfter = noteAfter,
+                items = items,
+                isVatPayerNow = isVatPayerNow,
             )
             }
             }
@@ -1071,3 +1067,186 @@ private fun InvoicePreview(
         }
     }
 }
+
+@Composable
+private fun RealInvoicePreview(
+    settings: xyz.mp3martin.defakto.data.db.AppSettings?,
+    entryId: String?,
+    isInvoice: Boolean,
+    displayNumber: String,
+    clientName: String,
+    clientStreet: String,
+    clientCity: String,
+    clientZip: String,
+    clientIco: String,
+    clientDic: String,
+    issueDate: LocalDate,
+    duzpDate: LocalDate?,
+    dueDate: LocalDate?,
+    paymentMethod: String,
+    variableSymbol: String,
+    noteBefore: String,
+    noteAfter: String,
+    items: List<ItemForm>,
+    isVatPayerNow: Boolean,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val strings = xyz.mp3martin.defakto.domain.appStrings()
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var rendering by remember { mutableStateOf(false) }
+    val itemsSnapshot = items.joinToString(";") { "${it.description}|${it.quantity}|${it.unit}|${it.price}|${it.vatRate}" }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(595f / 842f)
+            .background(Color.White, RoundedCornerShape(6.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp)),
+    ) {
+        val widthPx = with(density) { maxWidth.toPx().toInt().coerceAtLeast(240) }
+        LaunchedEffect(
+            widthPx, settings, entryId, isInvoice, displayNumber, clientName, clientStreet, clientCity,
+            clientZip, clientIco, clientDic, issueDate, duzpDate, dueDate, paymentMethod,
+            variableSymbol, noteBefore, noteAfter, itemsSnapshot, isVatPayerNow,
+        ) {
+            kotlinx.coroutines.delay(280)
+            rendering = true
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                renderInvoicePreviewBitmap(
+                    context = context,
+                    widthPx = widthPx,
+                    settings = settings,
+                    entryId = entryId,
+                    isInvoice = isInvoice,
+                    displayNumber = displayNumber,
+                    clientName = clientName,
+                    clientStreet = clientStreet,
+                    clientCity = clientCity,
+                    clientZip = clientZip,
+                    clientIco = clientIco,
+                    clientDic = clientDic,
+                    issueDate = issueDate,
+                    duzpDate = duzpDate,
+                    dueDate = dueDate,
+                    paymentMethod = paymentMethod,
+                    variableSymbol = variableSymbol,
+                    noteBefore = noteBefore,
+                    noteAfter = noteAfter,
+                    items = items,
+                    isVatPayerNow = isVatPayerNow,
+                )
+            }
+            if (result != null) bitmap = result
+            rendering = false
+        }
+
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap!!.asImageBitmap(),
+                contentDescription = strings.previewTitle,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (rendering) CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                else Text(strings.previewTitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+private fun renderInvoicePreviewBitmap(
+    context: android.content.Context,
+    widthPx: Int,
+    settings: xyz.mp3martin.defakto.data.db.AppSettings?,
+    entryId: String?,
+    isInvoice: Boolean,
+    displayNumber: String,
+    clientName: String,
+    clientStreet: String,
+    clientCity: String,
+    clientZip: String,
+    clientIco: String,
+    clientDic: String,
+    issueDate: LocalDate,
+    duzpDate: LocalDate?,
+    dueDate: LocalDate?,
+    paymentMethod: String,
+    variableSymbol: String,
+    noteBefore: String,
+    noteAfter: String,
+    items: List<ItemForm>,
+    isVatPayerNow: Boolean,
+): Bitmap? {
+    val s = settings ?: return null
+    val nowItems = items.mapIndexed { idx, form ->
+        val qty = CzFormat.parseQuantity(form.quantity) ?: 0.0
+        val price = CzFormat.parseMoneyToHalere(form.price) ?: 0L
+        val line = kotlin.math.round(qty * price).toLong()
+        InvoiceItem(
+            id = form.id,
+            position = idx,
+            description = form.description.trim(),
+            quantity = qty,
+            unit = form.unit.trim(),
+            unitPriceHalere = price,
+            lineTotalHalere = line,
+            vatRatePercent = if (isVatPayerNow) (form.vatRate.toIntOrNull()?.coerceIn(0, 100) ?: 0) else 0,
+        )
+    }.filter { it.description.isNotBlank() || it.lineTotalHalere > 0 }
+
+    if (nowItems.isEmpty() && clientName.isBlank() && clientStreet.isBlank() && clientCity.isBlank()) return null
+
+    val entry = Entry(
+        kind = if (isInvoice) EntryKind.INVOICE.name else EntryKind.JOB.name,
+        displayNumber = displayNumber,
+        variableSymbol = variableSymbol,
+        clientName = clientName,
+        clientIco = clientIco,
+        clientDic = clientDic.ifBlank { null },
+        clientStreet = clientStreet,
+        clientCity = clientCity,
+        clientZip = clientZip,
+        title = "",
+        description = "",
+        issueDate = issueDate,
+        duzpDate = duzpDate,
+        dueDate = dueDate,
+        paymentMethod = paymentMethod,
+        noteBeforeItems = noteBefore,
+        noteAfterItems = noteAfter,
+        totalHalere = 0L,
+        supplierPdfLanguage = s.pdfLanguage,
+    )
+
+    val pdfBytes = try {
+        xyz.mp3martin.defakto.data.pdf.InvoicePdfRenderer.render(
+            xyz.mp3martin.defakto.data.pdf.InvoicePdfData(s, entry, nowItems)
+        )
+    } catch (e: Exception) {
+        return null
+    }
+
+    val file = java.io.File(context.cacheDir, "invoice_preview.pdf")
+    file.writeBytes(pdfBytes)
+    val pfd = android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+    val renderer = android.graphics.pdf.PdfRenderer(pfd)
+    if (renderer.pageCount == 0) {
+        renderer.close()
+        pfd.close()
+        return null
+    }
+    val page = renderer.openPage(0)
+    val scale = widthPx.toFloat() / page.width.toFloat()
+    val height = (page.height * scale).toInt().coerceAtLeast(1)
+    val bitmap = Bitmap.createBitmap(widthPx, height, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    canvas.drawColor(android.graphics.Color.WHITE)
+    page.render(bitmap, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+    page.close()
+    renderer.close()
+    pfd.close()
+    return bitmap
+}
+

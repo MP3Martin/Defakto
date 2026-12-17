@@ -270,10 +270,11 @@ object InvoicePdfRenderer {
 
                 val compactPadding = if (partyBottom > 180f) 16f else 24f
                 var my = partyBottom + compactPadding
+                val hasBankRow = supplier.bankAccount.isNotBlank() || supplier.iban.isNotBlank() || supplier.swift.isNotBlank()
                 val metaLabelY1 = my + 18f
                 val metaValueY1 = my + 31f
-                val metaLabelY2 = my + 50f
-                val metaValueY2 = my + 63f
+                val metaLabelY2 = if (hasBankRow) my + 50f else my + 18f
+                val metaValueY2 = metaLabelY2 + 13f
 
                 fun metaLabel(x: Float, yl: Float, text: String) {
                     canvas.drawText(text, x, yl, paint(6.6f, MUTED, bold = true))

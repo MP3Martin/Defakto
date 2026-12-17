@@ -199,6 +199,7 @@ private fun DefaktoAppRoot(
     val requestRestart by vm.requestRestart.collectAsState()
     val navController = rememberNavController()
     var searchSignal by remember { mutableIntStateOf(0) }
+    var invoiceCreatedSignal by remember { mutableIntStateOf(0) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -297,6 +298,7 @@ private fun DefaktoAppRoot(
                             initialTab = openTab,
                             taxYear = taxYear,
                             searchSignal = searchSignal,
+                            invoiceCreatedSignal = invoiceCreatedSignal,
                             onSearchClick = { searchSignal++ },
                             onNewEntry = { kind ->
                                 navController.navigate("editor/new?kind=$kind")
@@ -323,7 +325,12 @@ private fun DefaktoAppRoot(
                             entryId = if (entryIdRaw.isNullOrBlank() || entryIdRaw == "new") null else entryIdRaw,
                             initialKind = kind,
                             onClose = { navController.popBackStack() },
-                            onSaved = { navController.popBackStack() },
+                            onSaved = {
+                                if (entryIdRaw == "new" && kind == EntryKind.INVOICE.name) {
+                                    invoiceCreatedSignal++
+                                }
+                                navController.popBackStack()
+                            },
                         )
                     }
                 }
@@ -342,6 +349,7 @@ private fun MainScaffold(
     initialTab: String?,
     taxYear: Int?,
     searchSignal: Int,
+    invoiceCreatedSignal: Int = 0,
     onSearchClick: () -> Unit,
     onNewEntry: (String) -> Unit,
     onEditEntry: (Entry) -> Unit,
@@ -372,6 +380,9 @@ private fun MainScaffold(
     LaunchedEffect(taxYear) { taxYear?.let { vm.setSelectedYear(it) } }
     LaunchedEffect(searchSignal) {
         if (searchSignal > 0) tabName = MainTab.ENTRIES.name
+    }
+    LaunchedEffect(invoiceCreatedSignal) {
+        if (invoiceCreatedSignal > 0) tabName = MainTab.ENTRIES.name
     }
 
     // Also check filing reminders whenever the app comes back to the foreground,
