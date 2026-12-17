@@ -496,7 +496,7 @@ fun DriveBrowser(vm: AppViewModel, onSelectFolder: (DriveFile) -> Unit, backdrop
         onDismissRequest = { showNewFolder = false },
         title = strings.newFolderTitle,
         content = {
-            LabeledField(newFolderName, { newFolderName = it }, strings.folderNameLabel, placeholder = "OSVČ")
+            LabeledField(newFolderName, { newFolderName = it }, strings.folderNameLabel, placeholder = "Defakto")
         },
         actions = {
             LiquidDialogActions(

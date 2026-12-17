@@ -127,6 +127,15 @@ fun OnboardingScreen(vm: AppViewModel, onFinished: () -> Unit) {
             city = r.city
             zip = r.zip
             if (r.registryNote.isNotBlank()) registerNote = r.registryNote
+            else if (!isOsvc) registerNote = ""
+        }
+    }
+
+    LaunchedEffect(isOsvc) {
+        if (!isOsvc && registerNote == "Fyzická osoba zapsaná v živnostenském rejstříku.") {
+            registerNote = ""
+        } else if (isOsvc && registerNote.isBlank()) {
+            registerNote = "Fyzická osoba zapsaná v živnostenském rejstříku."
         }
     }
 

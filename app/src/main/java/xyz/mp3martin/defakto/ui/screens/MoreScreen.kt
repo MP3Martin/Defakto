@@ -573,6 +573,13 @@ private fun CompanyPage(vm: AppViewModel, onLaunchWizard: () -> Unit = {}, backd
     var defaultVatRate by remember { mutableStateOf(s.defaultVatRatePercent.toString()) }
     var isSecondary by remember { mutableStateOf(s.isSecondaryActivity) }
     var isOsvc by remember { mutableStateOf(s.isOsvc) }
+    LaunchedEffect(isOsvc) {
+        if (!isOsvc && registerNote == "Fyzická osoba zapsaná v živnostenském rejstříku.") {
+            registerNote = ""
+        } else if (isOsvc && registerNote.isBlank()) {
+            registerNote = "Fyzická osoba zapsaná v živnostenském rejstříku."
+        }
+    }
     var healthInsurerCode by remember { mutableStateOf(HealthInsurer.fromCode(s.healthInsurerCode).code) }
     var flatRate by remember { mutableStateOf(s.flatRatePercent.toString()) }
     val taxState by vm.taxUiState.collectAsState()
