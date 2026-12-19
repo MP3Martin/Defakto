@@ -157,6 +157,7 @@ class AppStrings private constructor(val lang: String) {
     val viewShort: String get() = if (en) "View" else "Zobrazit"
     val shareShort: String get() = if (en) "Share" else "Sdílet"
     val downloadShort: String get() = if (en) "Download" else "Stáhnout"
+    val printShort: String get() = if (en) "Print" else "Tisknout"
     val msgPdfDownloaded: String get() = if (en) "Saved %s to Downloads" else "Soubor %s uložen do složky Stažené"
     val cancelPaidTitle: String get() = if (en) "Undo payment?" else "Zrušit úhradu?"
     val cancelPaidText: String get() = if (en) "Really undo the payment for this document? The payment date will be removed." else "Opravdu chcete zrušit úhradu dokladu? Datum úhrady bude odstraněno."

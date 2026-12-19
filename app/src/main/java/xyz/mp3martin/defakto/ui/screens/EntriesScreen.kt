@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -44,6 +45,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -62,9 +64,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.launch
 import xyz.mp3martin.defakto.data.db.Entry
@@ -376,71 +380,96 @@ fun EntryDetailSheet(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    LiquidButton(
-                        onClick = {
-                            if (busy) return@LiquidButton
-                            busy = true
-                            scope.launch {
-                                runCatching { vm.materializePdf(entry) }
-                                    .onSuccess { file -> openPdf(context, file, view = true, chooserTitle = strings.pdfChooserTitle) }
-                                    .onFailure { vm.showMessage(strings.msgPdfFailed.format(it.message)) }
-                                busy = false
-                            }
-                        },
-                        backdrop = surfaceBackdrop,
-                        modifier = Modifier.weight(1f),
-                        tint = if (entry.isPaid) MaterialTheme.colorScheme.primary.copy(alpha = if (busy) 0.5f else 0.88f) else Color.Unspecified,
-                    ) {
-                        Icon(
-                            Icons.Rounded.Visibility,
-                            contentDescription = strings.viewShort,
-                            tint = if (entry.isPaid) MaterialTheme.colorScheme.onPrimary else Color.White,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    LiquidButton(
-                        onClick = {
-                            if (busy) return@LiquidButton
-                            busy = true
-                            scope.launch {
-                                runCatching { vm.materializePdf(entry) }
-                                    .onSuccess { file -> sharePdf(context, file, strings.sharePdf) }
-                                    .onFailure { vm.showMessage(strings.msgPdfFailed.format(it.message)) }
-                                busy = false
-                            }
-                        },
-                        backdrop = surfaceBackdrop,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(
-                            Icons.Rounded.Share,
-                            contentDescription = strings.shareShort,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    LiquidButton(
-                        onClick = {
-                            if (busy) return@LiquidButton
-                            busy = true
-                            scope.launch {
-                                runCatching {
-                                    val file = vm.materializePdf(entry)
-                                    savePdfToDownloads(context, file)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        LiquidButton(
+                            onClick = {
+                                if (busy) return@LiquidButton
+                                busy = true
+                                scope.launch {
+                                    runCatching { vm.materializePdf(entry) }
+                                        .onSuccess { file -> openPdf(context, file, view = true, chooserTitle = strings.pdfChooserTitle) }
+                                        .onFailure { vm.showMessage(strings.msgPdfFailed.format(it.message)) }
+                                    busy = false
                                 }
-                                    .onSuccess { savedName -> vm.showMessage(strings.msgPdfDownloaded.format(savedName)) }
-                                    .onFailure { vm.showMessage(strings.msgPdfFailed.format(it.message)) }
-                                busy = false
-                            }
-                        },
-                        backdrop = surfaceBackdrop,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(
-                            Icons.Rounded.Download,
-                            contentDescription = strings.downloadShort,
-                            modifier = Modifier.size(22.dp),
-                        )
+                            },
+                            backdrop = surfaceBackdrop,
+                            modifier = Modifier.weight(1f),
+                            tint = if (entry.isPaid) MaterialTheme.colorScheme.primary.copy(alpha = if (busy) 0.5f else 0.88f) else Color.Unspecified,
+                        ) {
+                            ActionButtonContent(
+                                icon = Icons.Rounded.Visibility,
+                                label = strings.viewShort,
+                                contentColor = if (entry.isPaid) MaterialTheme.colorScheme.onPrimary else Color.White,
+                            )
+                        }
+                        LiquidButton(
+                            onClick = {
+                                if (busy) return@LiquidButton
+                                busy = true
+                                scope.launch {
+                                    runCatching { vm.materializePdf(entry) }
+                                        .onSuccess { file -> sharePdf(context, file, strings.sharePdf) }
+                                        .onFailure { vm.showMessage(strings.msgPdfFailed.format(it.message)) }
+                                    busy = false
+                                }
+                            },
+                            backdrop = surfaceBackdrop,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            ActionButtonContent(
+                                icon = Icons.Rounded.Share,
+                                label = strings.shareShort,
+                                contentColor = Color.White,
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        LiquidButton(
+                            onClick = {
+                                if (busy) return@LiquidButton
+                                busy = true
+                                scope.launch {
+                                    runCatching {
+                                        val file = vm.materializePdf(entry)
+                                        savePdfToDownloads(context, file)
+                                    }
+                                        .onSuccess { savedName -> vm.showMessage(strings.msgPdfDownloaded.format(savedName)) }
+                                        .onFailure { vm.showMessage(strings.msgPdfFailed.format(it.message)) }
+                                    busy = false
+                                }
+                            },
+                            backdrop = surfaceBackdrop,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            ActionButtonContent(
+                                icon = Icons.Rounded.Download,
+                                label = strings.downloadShort,
+                                contentColor = Color.White,
+                            )
+                        }
+                        LiquidButton(
+                            onClick = {
+                                if (busy) return@LiquidButton
+                                busy = true
+                                scope.launch {
+                                    runCatching {
+                                        val file = vm.materializePdf(entry)
+                                        printPdf(context, file)
+                                    }
+                                        .onFailure { vm.showMessage(strings.msgPdfFailed.format(it.message)) }
+                                    busy = false
+                                }
+                            },
+                            backdrop = surfaceBackdrop,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            ActionButtonContent(
+                                icon = Icons.Rounded.Print,
+                                label = strings.printShort,
+                                contentColor = Color.White,
+                            )
+                        }
                     }
                 }
                 }
@@ -464,8 +493,7 @@ fun EntryDetailSheet(
                         backdrop = surfaceBackdrop,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Icon(Icons.Filled.Edit, contentDescription = null)
-                        Text(" $editLabel", maxLines = 1, softWrap = false)
+                        ActionButtonContent(icon = Icons.Filled.Edit, label = editLabel)
                     }
                     LiquidButton(
                         onClick = {
@@ -490,8 +518,11 @@ fun EntryDetailSheet(
                         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
                         contentColor = MaterialTheme.colorScheme.error,
                     ) {
-                        Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                        Text(" ${strings.deleteWord}", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
+                        ActionButtonContent(
+                            icon = Icons.Filled.Delete,
+                            label = strings.deleteWord,
+                            contentColor = MaterialTheme.colorScheme.error,
+                        )
                     }
                 }
                 if (entry.isInvoice) {
@@ -634,6 +665,17 @@ private fun openDriveFolder(context: Context, folderId: String) {
 }
 
 /** Copies a materialized PDF into the public Downloads folder. Returns the saved file name. */
+@Composable
+private fun ActionButtonContent(
+    icon: ImageVector,
+    label: String,
+    contentColor: Color? = null,
+) {
+    val color = contentColor ?: LocalContentColor.current
+    Icon(imageVector = icon, contentDescription = null, tint = color)
+    Text(" $label", color = color, maxLines = 1, softWrap = false)
+}
+
 private fun savePdfToDownloads(context: Context, file: File): String {
     val name = file.name
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -682,4 +724,52 @@ fun shareFile(context: Context, file: File, mime: String, chooserTitle: String) 
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(intent, chooserTitle))
+}
+
+private fun printPdf(context: android.content.Context, file: java.io.File) {
+    val printManager = context.getSystemService(android.content.Context.PRINT_SERVICE) as? android.print.PrintManager
+        ?: return
+    val jobName = file.nameWithoutExtension.ifBlank { "invoice" }
+    val adapter = object : android.print.PrintDocumentAdapter() {
+        override fun onLayout(
+            oldAttributes: android.print.PrintAttributes?,
+            newAttributes: android.print.PrintAttributes?,
+            cancellationSignal: android.os.CancellationSignal?,
+            callback: LayoutResultCallback?,
+            extras: android.os.Bundle?,
+        ) {
+            if (cancellationSignal?.isCanceled == true) {
+                callback?.onLayoutCancelled()
+                return
+            }
+            val info = android.print.PrintDocumentInfo.Builder(jobName)
+                .setContentType(android.print.PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                .setPageCount(android.print.PrintDocumentInfo.PAGE_COUNT_UNKNOWN)
+                .build()
+            callback?.onLayoutFinished(info, true)
+        }
+
+        override fun onWrite(
+            pages: Array<android.print.PageRange>?,
+            destination: android.os.ParcelFileDescriptor?,
+            cancellationSignal: android.os.CancellationSignal?,
+            callback: WriteResultCallback?,
+        ) {
+            try {
+                if (destination == null) {
+                    callback?.onWriteFailed("No print destination")
+                    return
+                }
+                java.io.FileInputStream(file).use { input ->
+                    android.os.ParcelFileDescriptor.AutoCloseOutputStream(destination).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                callback?.onWriteFinished(arrayOf(android.print.PageRange.ALL_PAGES))
+            } catch (e: Exception) {
+                callback?.onWriteFailed(e.message)
+            }
+        }
+    }
+    printManager.print(jobName, adapter, android.print.PrintAttributes.Builder().build())
 }

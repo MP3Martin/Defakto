@@ -270,11 +270,13 @@ object InvoicePdfRenderer {
 
                 val compactPadding = if (partyBottom > 180f) 16f else 24f
                 var my = partyBottom + compactPadding
-                val hasBankRow = supplier.bankAccount.isNotBlank() || supplier.iban.isNotBlank() || supplier.swift.isNotBlank()
-                val metaLabelY1 = my + 18f
-                val metaValueY1 = my + 31f
-                val metaLabelY2 = if (hasBankRow) my + 50f else my + 18f
-                val metaValueY2 = metaLabelY2 + 13f
+                val firstMetaRowY = my + 18f
+                val metaRowStep = 12.5f
+                val metaValueOffset = 96f
+                var leftMetaRow = 0
+                var rightMetaRow = 0
+                fun leftMetaY(): Float = firstMetaRowY + leftMetaRow * metaRowStep
+                fun rightMetaY(): Float = firstMetaRowY + rightMetaRow * metaRowStep
 
                 fun metaLabel(x: Float, yl: Float, text: String) {
                     val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -286,42 +288,53 @@ object InvoicePdfRenderer {
                     }
                     canvas.drawText(text.uppercase(), x, yl, labelPaint)
                 }
+
                 fun metaValue(x: Float, yl: Float, text: String, bold: Boolean = false) {
                     canvas.drawText(text, x, yl, paint(8.1f, DARK, bold = bold))
                 }
 
                 if (supplier.bankAccount.isNotBlank()) {
-                    metaLabel(MARGIN, metaLabelY1, labels.bankAccount)
-                    metaValue(MARGIN, metaValueY1, supplier.bankAccount, bold = true)
+                    metaLabel(MARGIN, leftMetaY(), labels.bankAccount)
+                    metaValue(MARGIN + metaValueOffset, leftMetaY(), supplier.bankAccount, bold = true)
+                    leftMetaRow++
                 }
                 if (supplier.iban.isNotBlank()) {
-                    metaLabel(202f, metaLabelY1, labels.iban)
-                    metaValue(202f, metaValueY1, CzechIban.formatIban(supplier.iban))
+                    metaLabel(MARGIN, leftMetaY(), labels.iban)
+                    metaValue(MARGIN + metaValueOffset, leftMetaY(), CzechIban.formatIban(supplier.iban))
+                    leftMetaRow++
                 }
                 if (supplier.swift.isNotBlank()) {
-                    metaLabel(382f, metaLabelY1, labels.swift)
-                    metaValue(382f, metaValueY1, supplier.swift)
+                    metaLabel(MARGIN, leftMetaY(), labels.swift)
+                    metaValue(MARGIN + metaValueOffset, leftMetaY(), supplier.swift)
+                    leftMetaRow++
                 }
                 if (data.entry.isInvoice) {
-                    metaLabel(MARGIN, metaLabelY2, labels.variableSymbol)
-                    metaValue(MARGIN, metaValueY2, data.entry.variableSymbol, bold = true)
+                    metaLabel(MARGIN, leftMetaY(), labels.variableSymbol)
+                    metaValue(MARGIN + metaValueOffset, leftMetaY(), data.entry.variableSymbol, bold = true)
+                    leftMetaRow++
                 }
-                metaLabel(132f, metaLabelY2, labels.constantSymbol)
-                metaValue(132f, metaValueY2, data.entry.supplierConstantSymbol.ifBlank { data.settings.constantSymbol })
-                metaLabel(236f, metaLabelY2, labels.paymentMethod)
-                metaValue(236f, metaValueY2, if (data.entry.paymentMethod == PaymentMethod.CASH.name) labels.cash else labels.bankTransfer)
-                metaLabel(365f, metaLabelY2, labels.issueDate)
-                metaValue(365f, metaValueY2, CzFormat.date(data.entry.issueDate))
+                metaLabel(MARGIN, leftMetaY(), labels.constantSymbol)
+                metaValue(MARGIN + metaValueOffset, leftMetaY(), data.entry.supplierConstantSymbol.ifBlank { data.settings.constantSymbol })
+                leftMetaRow++
+                metaLabel(MARGIN, leftMetaY(), labels.paymentMethod)
+                metaValue(MARGIN + metaValueOffset, leftMetaY(), if (data.entry.paymentMethod == PaymentMethod.CASH.name) labels.cash else labels.bankTransfer)
+                leftMetaRow++
+
+                metaLabel(341f, rightMetaY(), labels.issueDate)
+                metaValue(341f + metaValueOffset, rightMetaY(), CzFormat.date(data.entry.issueDate))
+                rightMetaRow++
                 if (supplier.isVatPayer) {
-                    metaLabel(420f, metaLabelY2, labels.duzp)
-                    metaValue(420f, metaValueY2, CzFormat.date(data.entry.duzpDate ?: data.entry.issueDate))
+                    metaLabel(341f, rightMetaY(), labels.duzp)
+                    metaValue(341f + metaValueOffset, rightMetaY(), CzFormat.date(data.entry.duzpDate ?: data.entry.issueDate))
+                    rightMetaRow++
                 }
                 if (data.entry.dueDate != null) {
-                    val dueX = if (supplier.isVatPayer) 485f else 458f
-                    metaLabel(dueX, metaLabelY2, labels.dueDate)
-                    metaValue(dueX, metaValueY2, CzFormat.date(data.entry.dueDate), bold = true)
+                    metaLabel(341f, rightMetaY(), labels.dueDate)
+                    metaValue(341f + metaValueOffset, rightMetaY(), CzFormat.date(data.entry.dueDate), bold = true)
+                    rightMetaRow++
                 }
-                y = metaValueY2 + 26f
+
+                y = firstMetaRowY + maxOf(leftMetaRow, rightMetaRow) * metaRowStep + 18f
             }
 
             // ---------- notes before items ----------
