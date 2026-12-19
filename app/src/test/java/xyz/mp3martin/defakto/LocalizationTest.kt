@@ -75,10 +75,12 @@ class LocalizationTest {
 
     @Test
     fun `no localized string contains an em dash`() {
+        // The tax fallback label is explicitly specified with an em dash; nothing else may use one.
+        val allowed = setOf("getFallbackRulesLabelFmt")
         val offenders = mutableListOf<String>()
         for (strings in listOf(AppStrings.CS, AppStrings.EN)) {
             for (method in strings.javaClass.declaredMethods) {
-                if (method.name.startsWith("get") && method.returnType == String::class.java) {
+                if (method.name.startsWith("get") && method.returnType == String::class.java && method.name !in allowed) {
                     val value = method.invoke(strings) as String
                     if (value.contains('\u2014')) offenders.add("${strings.lang}.${method.name}: $value")
                 }

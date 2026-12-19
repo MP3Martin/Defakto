@@ -335,10 +335,22 @@ fun TaxScreen(
                     )
                 }
                 LimitBarUi(tax.vatFraction, tax.vatLimitFormatted, strings.limitVatLabel)
+                LimitBarUi(tax.vatMandatoryFraction, tax.vatMandatoryLimitFormatted, strings.limitVatMandatoryLabel)
+                Text(
+                    strings.vatFirstThresholdNote.format(tax.vatFirstThresholdLimitFormatted) + " " + strings.vatMandatoryThresholdNote.format(tax.vatMandatoryThresholdLimitFormatted),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (tax.isFallbackRules) {
+                    Text(
+                        tax.fallbackLabel ?: strings.fallbackRulesLabelFmt.format(tax.rulesSourceYear),
+                        style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+                        color = LocalAppColors.current.warning,
+                    )
+                }
                 if (effectiveMode != xyz.mp3martin.defakto.domain.TaxMode.OVERVIEW) {
                     Text(
                         strings.limitsNoteDpfoFmt.format(tax.limitsDpfoThresholdFormatted) +
-                            strings.limitsNoteCsszFmt.format(tax.limitsCsszLimitFormatted, status.activeMonths),
+                            strings.limitsNoteCsszFmt.format(tax.limitsCsszLimitFormatted, status.activeMonths, tax.limitsCsszFullLimitFormatted, tax.limitsCsszDecrementFormatted),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

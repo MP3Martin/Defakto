@@ -166,7 +166,7 @@ class DriveConflictResolutionTest {
         )
         assertEquals(1, inserted)
         assertEquals(setOf(2025), statuses.keys)
-        assertEquals(listOf("settings", "rules:8", "status:2025"), calls)
+        assertEquals(listOf("settings", "rules:3", "status:2025"), calls)
     }
 
     @Test

@@ -20,8 +20,8 @@ import java.io.File
         TaxRuleRow::class,
         PendingDriveDelete::class,
     ],
-    version = 16,
-    exportSchema = false,
+    version = 18,
+    exportSchema = true,
 )
 @TypeConverters(Converters::class)
 abstract class DefaktoDatabase : RoomDatabase() {
@@ -224,6 +224,35 @@ abstract class DefaktoDatabase : RoomDatabase() {
             }
         }
 
+        /** SQL for v16 -> v17, exposed for unit tests: optional issuer name default + snapshots. */
+        val MIGRATION_16_17_SQL = listOf(
+            "ALTER TABLE app_settings ADD COLUMN issuerName TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE entries ADD COLUMN issuerName TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE entries ADD COLUMN supplierIssuerName TEXT NOT NULL DEFAULT ''",
+        )
+
+        /** v16 -> v17: optional issuer (Vystavil) default and per-entry/supplier snapshots. */
+        val MIGRATION_16_17 = object : androidx.room.migration.Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_16_17_SQL.forEach { db.execSQL(it) }
+            }
+        }
+
+        /** SQL for v17 -> v18, exposed for unit tests: mandatory VAT threshold column + verified rows. */
+        val MIGRATION_17_18_SQL = listOf(
+            "ALTER TABLE tax_rules ADD COLUMN vatTurnoverMandatoryLimitCzk INTEGER NOT NULL DEFAULT 2536500",
+            "UPDATE tax_rules SET dpfoRevenueThresholdCzk = 50000, csszSideActivityProfitLimitCzk = 117521, vatTurnoverLimitCzk = 2000000, vatTurnoverMandatoryLimitCzk = 2536500 WHERE year = 2026",
+            "UPDATE tax_rules SET dpfoRevenueThresholdCzk = 100000, csszSideActivityProfitLimitCzk = 123991, vatTurnoverLimitCzk = 2000000, vatTurnoverMandatoryLimitCzk = 2536500 WHERE year = 2027",
+            "DELETE FROM tax_rules WHERE year > 2027",
+        )
+
+        /** v17 -> v18: store the mandatory VAT threshold per year; keep only verified years. */
+        val MIGRATION_17_18 = object : androidx.room.migration.Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_17_18_SQL.forEach { db.execSQL(it) }
+            }
+        }
+
         /** v2 -> v3: VAT payer support, configurable tax mode, per-item VAT, DUZP, actual expenses. */
         val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -258,7 +287,7 @@ abstract class DefaktoDatabase : RoomDatabase() {
                         seed(db)
                     }
                 })
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
             // Destructive fallback is acceptable only for debug/dev builds;
             // release builds must fail safely rather than wipe user invoices.
             if (BuildConfig.DEBUG) {
@@ -276,15 +305,15 @@ abstract class DefaktoDatabase : RoomDatabase() {
         private fun seed(db: SupportSQLiteDatabase) {
             // All NOT NULL columns need explicit values (Room does not add SQL defaults).
             db.execSQL(
-                "INSERT OR IGNORE INTO app_settings (id, name, ico, dic, street, city, zip, email, phone, registerNote, isVatPayer, defaultVatRatePercent, isSecondaryActivity, flatRatePercent, taxMode, isOsvc, healthInsurerCode, bankAccount, iban, swift, constantSymbol, invoiceNumberFormat, defaultDueDays, defaultPaymentMethod, driveRootFolderId, driveRootFolderName, driveInvoicesFolderId, lastSyncedAt, localRevision, reminderStartMonth, reminderStartDay, remindersEnabled, notifPromptSnoozedUntil, notifPromptDismissedForever, onboarded, appLanguage, pdfLanguage, googleAccountEmail, updatedAt) VALUES (1, '', '', NULL, '', '', '', '', '', 'Fyzická osoba zapsaná v živnostenském rejstříku.', 0, 21, 1, 60, 'FLAT_RATE', 1, '111', '', '', '', '0308', 'RRRRNNNN', 14, 'BANK_TRANSFER', NULL, NULL, NULL, NULL, 0, 3, 15, 1, 0, 0, 0, ?, 'cs', '', ?)",
+                "INSERT OR IGNORE INTO app_settings (id, name, issuerName, ico, dic, street, city, zip, email, phone, registerNote, isVatPayer, defaultVatRatePercent, isSecondaryActivity, flatRatePercent, taxMode, isOsvc, healthInsurerCode, bankAccount, iban, swift, constantSymbol, invoiceNumberFormat, defaultDueDays, defaultPaymentMethod, driveRootFolderId, driveRootFolderName, driveInvoicesFolderId, lastSyncedAt, localRevision, reminderStartMonth, reminderStartDay, remindersEnabled, notifPromptSnoozedUntil, notifPromptDismissedForever, onboarded, appLanguage, pdfLanguage, googleAccountEmail, updatedAt) VALUES (1, '', '', '', NULL, '', '', '', '', '', 'Fyzická osoba zapsaná v živnostenském rejstříku.', 0, 21, 1, 60, 'FLAT_RATE', 1, '111', '', '', '', '0308', 'RRRRNNNN', 14, 'BANK_TRANSFER', NULL, NULL, NULL, NULL, 0, 3, 15, 1, 0, 0, 0, ?, 'cs', '', ?)",
                 arrayOf<Any>(defaultAppLanguage(), System.currentTimeMillis()),
             )
-            val years = 2025..2032
+            val years = 2025..2027
             for (y in years) {
                 val r = TaxRules.forYear(y)
                 db.execSQL(
-                    "INSERT OR IGNORE INTO tax_rules (year, dpfoRevenueThresholdCzk, csszSideActivityProfitLimitCzk, vatTurnoverLimitCzk, basicTaxpayerCreditCzk, flatRate60CapCzk) VALUES (?, ?, ?, ?, ?, ?)",
-                    arrayOf<Any>(y, r.dpfoRevenueThresholdCzk, r.csszSideActivityProfitLimitCzk, r.vatTurnoverLimitCzk, r.basicTaxpayerCreditCzk, r.flatRate60CapCzk),
+                    "INSERT OR IGNORE INTO tax_rules (year, dpfoRevenueThresholdCzk, csszSideActivityProfitLimitCzk, vatTurnoverLimitCzk, vatTurnoverMandatoryLimitCzk, basicTaxpayerCreditCzk, flatRate60CapCzk) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    arrayOf<Any>(y, r.dpfoRevenueThresholdCzk, r.csszSideActivityProfitLimitCzk, r.vatTurnoverLimitCzk, r.vatTurnoverMandatoryLimitCzk, r.basicTaxpayerCreditCzk, r.flatRate60CapCzk),
                 )
             }
         }

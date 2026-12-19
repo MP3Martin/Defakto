@@ -7,11 +7,15 @@ data class TaxRules(
     val year: Int,
     val dpfoRevenueThresholdCzk: Long = 50_000,
     val csszSideActivityProfitLimitCzk: Long = 117_521,
-    val vatTurnoverLimitCzk: Long = 2_000_000,
+    val vatTurnoverLimitCzk: Long = VAT_TURNOVER_FIRST_THRESHOLD_CZK,
     val basicTaxpayerCreditCzk: Long = 30_840,
     val flatRate60CapCzk: Long = 1_200_000,
+    val vatTurnoverMandatoryLimitCzk: Long = VAT_TURNOVER_MANDATORY_THRESHOLD_CZK,
 ) {
     companion object {
+        /** Verified rules: 2026 keeps the lower thresholds, 2027+ uses the new ones.
+         *  Years beyond the last verified year (2027) reuse the 2027 values as an
+         *  unverified fallback (see ResolvedTaxRules / fallback label). */
         fun forYear(year: Int): TaxRules = when {
             year <= 2026 -> TaxRules(
                 year = year,
@@ -25,6 +29,50 @@ data class TaxRules(
             )
         }
     }
+}
+
+/** Resolved tax rules for a selected year, including fallback handling for
+ *  years without a verified database row. */
+data class ResolvedTaxRules(
+    val rules: TaxRules,
+    val isFallback: Boolean = false,
+    val sourceYear: Int = rules.year,
+)
+
+const val VAT_TURNOVER_FIRST_THRESHOLD_CZK = 2_000_000L
+const val VAT_TURNOVER_MANDATORY_THRESHOLD_CZK = 2_536_500L
+
+enum class VatThresholdStatus { BELOW_FIRST, BETWEEN_FIRST_AND_MANDATORY, AT_OR_ABOVE_MANDATORY }
+
+data class VatThresholdAssessment(
+    val turnoverCzk: Long,
+    val firstThresholdCzk: Long,
+    val mandatoryThresholdCzk: Long,
+    val status: VatThresholdStatus,
+    val firstThresholdCrossed: Boolean,
+    val mandatoryThresholdCrossed: Boolean,
+)
+
+/** Calendar-year Czech VAT registration turnover assessment (§ 6 / § 94 ZDPH). */
+fun assessVatTurnover(turnoverCzk: Long, rules: TaxRules): VatThresholdAssessment {
+    val turnover = turnoverCzk.coerceAtLeast(0)
+    val first = rules.vatTurnoverLimitCzk
+    val mandatory = rules.vatTurnoverMandatoryLimitCzk
+    val firstCrossed = turnover >= first
+    val mandatoryCrossed = turnover >= mandatory
+    val status = when {
+        mandatoryCrossed -> VatThresholdStatus.AT_OR_ABOVE_MANDATORY
+        firstCrossed -> VatThresholdStatus.BETWEEN_FIRST_AND_MANDATORY
+        else -> VatThresholdStatus.BELOW_FIRST
+    }
+    return VatThresholdAssessment(
+        turnoverCzk = turnover,
+        firstThresholdCzk = first,
+        mandatoryThresholdCzk = mandatory,
+        status = status,
+        firstThresholdCrossed = firstCrossed,
+        mandatoryThresholdCrossed = mandatoryCrossed,
+    )
 }
 
 /** Statutory flat-rate expense caps by percent (revenue cap 2 000 000 Kc). */

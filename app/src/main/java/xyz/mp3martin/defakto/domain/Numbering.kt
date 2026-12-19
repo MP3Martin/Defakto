@@ -45,11 +45,22 @@ object Numbering {
 
     private val ILLEGAL_FS = Regex("[\\\\/:*?\"<>|]")
 
+    private const val MAX_SUBFOLDER_CLIENT_CHARS = 60
+
     fun sanitizeFolderComponent(raw: String): String =
-        raw.replace(ILLEGAL_FS, "-")
+        sanitizeFolderComponent(raw, maxChars = null)
+
+    private fun sanitizeFolderComponent(raw: String, maxChars: Int?): String {
+        val cleaned = raw.replace(ILLEGAL_FS, "-")
             .replace(Regex("\\s+"), "-")
             .replace(Regex("-+"), "-")
             .trim('-', ' ')
+        return if (maxChars != null && cleaned.length > maxChars) {
+            cleaned.take(maxChars).trimEnd('-', ' ')
+        } else {
+            cleaned
+        }
+    }
 
     /**
      * Drive subfolder name, e.g. `2026-12-15_20260001_SVJ-Kamenna` or
@@ -57,7 +68,7 @@ object Numbering {
      */
     fun subfolderName(issueDate: LocalDate, displayNumber: String, clientName: String): String {
         val date = issueDate.toString() // ISO yyyy-MM-dd
-        val client = sanitizeFolderComponent(clientName)
+        val client = sanitizeFolderComponent(clientName, MAX_SUBFOLDER_CLIENT_CHARS)
         return if (client.isBlank()) "${date}_$displayNumber" else "${date}_${displayNumber}_$client"
     }
 

@@ -1,0 +1,946 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 18,
+    "identityHash": "f8edca31cd0b4757fd47579f9172b1e2",
+    "entities": [
+      {
+        "tableName": "app_settings",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `name` TEXT NOT NULL, `issuerName` TEXT NOT NULL, `ico` TEXT NOT NULL, `dic` TEXT, `street` TEXT NOT NULL, `city` TEXT NOT NULL, `zip` TEXT NOT NULL, `email` TEXT NOT NULL, `phone` TEXT NOT NULL, `registerNote` TEXT NOT NULL, `isVatPayer` INTEGER NOT NULL, `defaultVatRatePercent` INTEGER NOT NULL, `isSecondaryActivity` INTEGER NOT NULL, `flatRatePercent` INTEGER NOT NULL, `taxMode` TEXT NOT NULL, `isOsvc` INTEGER NOT NULL, `healthInsurerCode` TEXT NOT NULL, `bankAccount` TEXT NOT NULL, `iban` TEXT NOT NULL, `swift` TEXT NOT NULL, `constantSymbol` TEXT NOT NULL, `invoiceNumberFormat` TEXT NOT NULL, `defaultDueDays` INTEGER NOT NULL, `defaultPaymentMethod` TEXT NOT NULL, `driveRootFolderId` TEXT, `driveRootFolderName` TEXT, `driveInvoicesFolderId` TEXT, `lastSyncedAt` INTEGER, `localRevision` INTEGER NOT NULL, `reminderStartMonth` INTEGER NOT NULL, `reminderStartDay` INTEGER NOT NULL, `remindersEnabled` INTEGER NOT NULL, `notifPromptSnoozedUntil` INTEGER NOT NULL, `notifPromptDismissedForever` INTEGER NOT NULL, `onboarded` INTEGER NOT NULL, `appLanguage` TEXT NOT NULL, `pdfLanguage` TEXT NOT NULL, `googleAccountEmail` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "issuerName",
+            "columnName": "issuerName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ico",
+            "columnName": "ico",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dic",
+            "columnName": "dic",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "street",
+            "columnName": "street",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "city",
+            "columnName": "city",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "zip",
+            "columnName": "zip",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "email",
+            "columnName": "email",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "phone",
+            "columnName": "phone",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "registerNote",
+            "columnName": "registerNote",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isVatPayer",
+            "columnName": "isVatPayer",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "defaultVatRatePercent",
+            "columnName": "defaultVatRatePercent",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isSecondaryActivity",
+            "columnName": "isSecondaryActivity",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "flatRatePercent",
+            "columnName": "flatRatePercent",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "taxMode",
+            "columnName": "taxMode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isOsvc",
+            "columnName": "isOsvc",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "healthInsurerCode",
+            "columnName": "healthInsurerCode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bankAccount",
+            "columnName": "bankAccount",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "iban",
+            "columnName": "iban",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "swift",
+            "columnName": "swift",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "constantSymbol",
+            "columnName": "constantSymbol",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "invoiceNumberFormat",
+            "columnName": "invoiceNumberFormat",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "defaultDueDays",
+            "columnName": "defaultDueDays",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "defaultPaymentMethod",
+            "columnName": "defaultPaymentMethod",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "driveRootFolderId",
+            "columnName": "driveRootFolderId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "driveRootFolderName",
+            "columnName": "driveRootFolderName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "driveInvoicesFolderId",
+            "columnName": "driveInvoicesFolderId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastSyncedAt",
+            "columnName": "lastSyncedAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "localRevision",
+            "columnName": "localRevision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reminderStartMonth",
+            "columnName": "reminderStartMonth",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reminderStartDay",
+            "columnName": "reminderStartDay",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "remindersEnabled",
+            "columnName": "remindersEnabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notifPromptSnoozedUntil",
+            "columnName": "notifPromptSnoozedUntil",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notifPromptDismissedForever",
+            "columnName": "notifPromptDismissedForever",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "onboarded",
+            "columnName": "onboarded",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "appLanguage",
+            "columnName": "appLanguage",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pdfLanguage",
+            "columnName": "pdfLanguage",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "googleAccountEmail",
+            "columnName": "googleAccountEmail",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "clients",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `ico` TEXT NOT NULL, `dic` TEXT, `street` TEXT NOT NULL, `city` TEXT NOT NULL, `zip` TEXT NOT NULL, `email` TEXT NOT NULL, `phone` TEXT NOT NULL, `defaultDueDays` INTEGER, `note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ico",
+            "columnName": "ico",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dic",
+            "columnName": "dic",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "street",
+            "columnName": "street",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "city",
+            "columnName": "city",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "zip",
+            "columnName": "zip",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "email",
+            "columnName": "email",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "phone",
+            "columnName": "phone",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "defaultDueDays",
+            "columnName": "defaultDueDays",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_clients_ico",
+            "unique": false,
+            "columnNames": [
+              "ico"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_clients_ico` ON `${TABLE_NAME}` (`ico`)"
+          }
+        ]
+      },
+      {
+        "tableName": "entries",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `sequenceNumber` INTEGER NOT NULL, `jobSequenceNumber` INTEGER NOT NULL, `displayNumber` TEXT NOT NULL, `issuerName` TEXT NOT NULL, `variableSymbol` TEXT NOT NULL, `clientId` TEXT, `clientName` TEXT NOT NULL, `clientIco` TEXT NOT NULL, `clientDic` TEXT, `clientStreet` TEXT NOT NULL, `clientCity` TEXT NOT NULL, `clientZip` TEXT NOT NULL, `title` TEXT NOT NULL, `description` TEXT NOT NULL, `issueDate` TEXT NOT NULL, `duzpDate` TEXT, `dueDate` TEXT, `paidDate` TEXT, `isPaid` INTEGER NOT NULL, `paymentMethod` TEXT NOT NULL, `noteBeforeItems` TEXT NOT NULL, `noteAfterItems` TEXT NOT NULL, `totalHalere` INTEGER NOT NULL, `baseAmountHalere` INTEGER NOT NULL, `driveSubfolderId` TEXT, `driveSubfolderName` TEXT NOT NULL, `drivePdfFileId` TEXT, `supplierName` TEXT NOT NULL, `supplierIssuerName` TEXT NOT NULL, `supplierIco` TEXT NOT NULL, `supplierDic` TEXT NOT NULL, `supplierStreet` TEXT NOT NULL, `supplierCity` TEXT NOT NULL, `supplierZip` TEXT NOT NULL, `supplierEmail` TEXT NOT NULL, `supplierPhone` TEXT NOT NULL, `supplierBankAccount` TEXT NOT NULL, `supplierIban` TEXT NOT NULL, `supplierSwift` TEXT NOT NULL, `supplierRegisterNote` TEXT NOT NULL, `supplierIsVatPayer` INTEGER NOT NULL, `supplierConstantSymbol` TEXT NOT NULL, `supplierPdfLanguage` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sequenceNumber",
+            "columnName": "sequenceNumber",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "jobSequenceNumber",
+            "columnName": "jobSequenceNumber",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "displayNumber",
+            "columnName": "displayNumber",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "issuerName",
+            "columnName": "issuerName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "variableSymbol",
+            "columnName": "variableSymbol",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "clientId",
+            "columnName": "clientId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "clientName",
+            "columnName": "clientName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "clientIco",
+            "columnName": "clientIco",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "clientDic",
+            "columnName": "clientDic",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "clientStreet",
+            "columnName": "clientStreet",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "clientCity",
+            "columnName": "clientCity",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "clientZip",
+            "columnName": "clientZip",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "description",
+            "columnName": "description",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "issueDate",
+            "columnName": "issueDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "duzpDate",
+            "columnName": "duzpDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "dueDate",
+            "columnName": "dueDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "paidDate",
+            "columnName": "paidDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isPaid",
+            "columnName": "isPaid",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "paymentMethod",
+            "columnName": "paymentMethod",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "noteBeforeItems",
+            "columnName": "noteBeforeItems",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "noteAfterItems",
+            "columnName": "noteAfterItems",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "totalHalere",
+            "columnName": "totalHalere",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "baseAmountHalere",
+            "columnName": "baseAmountHalere",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "driveSubfolderId",
+            "columnName": "driveSubfolderId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "driveSubfolderName",
+            "columnName": "driveSubfolderName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "drivePdfFileId",
+            "columnName": "drivePdfFileId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "supplierName",
+            "columnName": "supplierName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplierIssuerName",
+            "columnName": "supplierIssuerName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplierIco",
+            "columnName": "supplierIco",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplierDic",
+            "columnName": "supplierDic",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplierStreet",
+            "columnName": "supplierStreet",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplierCity",
+            "columnName": "supplierCity",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplierZip",
+            "columnName": "supplierZip",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplierEmail",
+            "columnName": "supplierEmail",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplierPhone",
+            "columnName": "supplierPhone",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplierBankAccount",
+            "columnName": "supplierBankAccount",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplierIban",
+            "columnName": "supplierIban",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplierSwift",
+            "columnName": "supplierSwift",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplierRegisterNote",
+            "columnName": "supplierRegisterNote",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplierIsVatPayer",
+            "columnName": "supplierIsVatPayer",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplierConstantSymbol",
+            "columnName": "supplierConstantSymbol",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "supplierPdfLanguage",
+            "columnName": "supplierPdfLanguage",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_entries_kind_issueDate",
+            "unique": false,
+            "columnNames": [
+              "kind",
+              "issueDate"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_entries_kind_issueDate` ON `${TABLE_NAME}` (`kind`, `issueDate`)"
+          },
+          {
+            "name": "index_entries_clientId",
+            "unique": false,
+            "columnNames": [
+              "clientId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_entries_clientId` ON `${TABLE_NAME}` (`clientId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "invoice_items",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `entryId` TEXT NOT NULL, `position` INTEGER NOT NULL, `description` TEXT NOT NULL, `quantity` REAL NOT NULL, `unit` TEXT NOT NULL, `unitPriceHalere` INTEGER NOT NULL, `lineTotalHalere` INTEGER NOT NULL, `vatRatePercent` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`entryId`) REFERENCES `entries`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entryId",
+            "columnName": "entryId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "description",
+            "columnName": "description",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "quantity",
+            "columnName": "quantity",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unit",
+            "columnName": "unit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unitPriceHalere",
+            "columnName": "unitPriceHalere",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lineTotalHalere",
+            "columnName": "lineTotalHalere",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vatRatePercent",
+            "columnName": "vatRatePercent",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_invoice_items_entryId",
+            "unique": false,
+            "columnNames": [
+              "entryId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_invoice_items_entryId` ON `${TABLE_NAME}` (`entryId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "entries",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "entryId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "tax_year_status",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`year` INTEGER NOT NULL, `vzpSubmitted` INTEGER NOT NULL, `csszSubmitted` INTEGER NOT NULL, `dpfoSubmitted` INTEGER NOT NULL, `dphSubmitted` INTEGER NOT NULL, `vzpPaid` INTEGER NOT NULL, `csszPaid` INTEGER NOT NULL, `dpfoPaid` INTEGER NOT NULL, `dphPaid` INTEGER NOT NULL, `dpfoRequiredOverride` INTEGER, `activeMonths` INTEGER NOT NULL, `paidVzpAdvancesCzk` INTEGER NOT NULL, `paidCsszAdvancesCzk` INTEGER NOT NULL, `actualExpensesCzk` INTEGER NOT NULL, PRIMARY KEY(`year`))",
+        "fields": [
+          {
+            "fieldPath": "year",
+            "columnName": "year",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vzpSubmitted",
+            "columnName": "vzpSubmitted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "csszSubmitted",
+            "columnName": "csszSubmitted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dpfoSubmitted",
+            "columnName": "dpfoSubmitted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dphSubmitted",
+            "columnName": "dphSubmitted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vzpPaid",
+            "columnName": "vzpPaid",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "csszPaid",
+            "columnName": "csszPaid",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dpfoPaid",
+            "columnName": "dpfoPaid",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dphPaid",
+            "columnName": "dphPaid",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dpfoRequiredOverride",
+            "columnName": "dpfoRequiredOverride",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "activeMonths",
+            "columnName": "activeMonths",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "paidVzpAdvancesCzk",
+            "columnName": "paidVzpAdvancesCzk",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "paidCsszAdvancesCzk",
+            "columnName": "paidCsszAdvancesCzk",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "actualExpensesCzk",
+            "columnName": "actualExpensesCzk",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "year"
+          ]
+        }
+      },
+      {
+        "tableName": "tax_rules",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`year` INTEGER NOT NULL, `dpfoRevenueThresholdCzk` INTEGER NOT NULL, `csszSideActivityProfitLimitCzk` INTEGER NOT NULL, `vatTurnoverLimitCzk` INTEGER NOT NULL, `basicTaxpayerCreditCzk` INTEGER NOT NULL, `flatRate60CapCzk` INTEGER NOT NULL, `vatTurnoverMandatoryLimitCzk` INTEGER NOT NULL, PRIMARY KEY(`year`))",
+        "fields": [
+          {
+            "fieldPath": "year",
+            "columnName": "year",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dpfoRevenueThresholdCzk",
+            "columnName": "dpfoRevenueThresholdCzk",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "csszSideActivityProfitLimitCzk",
+            "columnName": "csszSideActivityProfitLimitCzk",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vatTurnoverLimitCzk",
+            "columnName": "vatTurnoverLimitCzk",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "basicTaxpayerCreditCzk",
+            "columnName": "basicTaxpayerCreditCzk",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "flatRate60CapCzk",
+            "columnName": "flatRate60CapCzk",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vatTurnoverMandatoryLimitCzk",
+            "columnName": "vatTurnoverMandatoryLimitCzk",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "year"
+          ]
+        }
+      },
+      {
+        "tableName": "pending_drive_deletes",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `drivePdfFileId` TEXT, `driveSubfolderId` TEXT, `folderName` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "drivePdfFileId",
+            "columnName": "drivePdfFileId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "driveSubfolderId",
+            "columnName": "driveSubfolderId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "folderName",
+            "columnName": "folderName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f8edca31cd0b4757fd47579f9172b1e2')"
+    ]
+  }
+}

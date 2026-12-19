@@ -497,7 +497,7 @@ private fun MainScaffold(
                 else -> s?.name?.ifBlank { "Defakto" } ?: "Defakto"
             },
             onBack = if (settingsSubpage) ({ settingsSubpageBack?.invoke() }) else null,
-            badge = if (!settingsSubpage && tabName != MainTab.MORE.name && !s?.ico.isNullOrBlank()) "ICO ${s.ico}" else null,
+            badge = if (!settingsSubpage && tabName != MainTab.MORE.name && !s?.ico.isNullOrBlank()) "IČO ${s.ico}" else null,
             backdrop = backdrop,
             modifier = Modifier.align(Alignment.TopCenter),
             actions = if (settingsSubpage) null else ({

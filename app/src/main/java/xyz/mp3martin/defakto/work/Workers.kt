@@ -374,7 +374,7 @@ object FilingReminders {
                 if (today.isBefore(dueStart) || st.year >= today.year) continue
                 val rulesRow = db.taxDao().getRules(st.year)
                 val rules = rulesRow?.let {
-                    TaxRules(st.year, it.dpfoRevenueThresholdCzk, it.csszSideActivityProfitLimitCzk, it.vatTurnoverLimitCzk, it.basicTaxpayerCreditCzk, it.flatRate60CapCzk)
+                    TaxRules(st.year, it.dpfoRevenueThresholdCzk, it.csszSideActivityProfitLimitCzk, it.vatTurnoverLimitCzk, it.basicTaxpayerCreditCzk, it.flatRate60CapCzk, it.vatTurnoverMandatoryLimitCzk)
                 } ?: TaxRules.forYear(st.year)
                 val tax = xyz.mp3martin.defakto.domain.TaxCalculator.calculate(
                     xyz.mp3martin.defakto.domain.TaxInput(

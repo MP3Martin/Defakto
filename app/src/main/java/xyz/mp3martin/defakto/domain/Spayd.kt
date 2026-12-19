@@ -1,8 +1,23 @@
 package xyz.mp3martin.defakto.domain
 
+import java.text.Normalizer
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+/** SPAYD MSG: ASCII uppercase, no asterisks/diacritics, at most 60 characters. */
+internal fun normalizeSpaydMessage(raw: String): String {
+    val ascii = Normalizer.normalize(raw, Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "")
+        .replace('\u2013', '-')
+        .replace('\u2014', '-')
+        .uppercase(Locale.ROOT)
+        .replace("*", "")
+        .replace(Regex("\\s+"), " ")
+        .filter { it.code in 32..126 }
+        .trim()
+    return ascii.take(60)
+}
 
 /** QR Platba is only valid for invoice bank transfers with a positive amount. */
 fun shouldRenderPaymentQr(
@@ -33,7 +48,7 @@ object Spayd {
         require(amountHalere > 0) { "Amount must be positive" }
         val vs = variableSymbol.filter { it.isDigit() }.take(10)
         val amount = String.format(Locale.US, "%.2f", amountHalere / 100.0)
-        val msg = message.replace("*", "").replace("\n", " ").trim().take(60)
+        val msg = normalizeSpaydMessage(message)
         val sb = StringBuilder()
         sb.append("SPD*1.0")
         sb.append("*ACC:").append(ibanClean)

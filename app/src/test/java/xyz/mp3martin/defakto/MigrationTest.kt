@@ -1,6 +1,7 @@
 package xyz.mp3martin.defakto
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import xyz.mp3martin.defakto.data.db.DefaktoDatabase
@@ -177,6 +178,102 @@ class MigrationTest {
     }
 
     @Test
+    fun `migration 16 to 17 adds optional issuer fields with empty defaults`() {
+        assertEquals(16, DefaktoDatabase.MIGRATION_16_17.startVersion)
+        assertEquals(17, DefaktoDatabase.MIGRATION_16_17.endVersion)
+        val sql = DefaktoDatabase.MIGRATION_16_17_SQL.joinToString("\n")
+        assertTrue(sql.contains("ALTER TABLE app_settings ADD COLUMN issuerName TEXT NOT NULL DEFAULT ''"))
+        assertTrue(sql.contains("ALTER TABLE entries ADD COLUMN issuerName TEXT NOT NULL DEFAULT ''"))
+        assertTrue(sql.contains("ALTER TABLE entries ADD COLUMN supplierIssuerName TEXT NOT NULL DEFAULT ''"))
+
+        Class.forName("org.sqlite.JDBC")
+        DriverManager.getConnection("jdbc:sqlite::memory:").use { conn ->
+            conn.createStatement().use { stmt ->
+                stmt.execute(
+                    "CREATE TABLE app_settings (id INTEGER PRIMARY KEY NOT NULL, name TEXT NOT NULL, ico TEXT NOT NULL)"
+                )
+                stmt.execute("INSERT INTO app_settings VALUES (1, 'Jan Novak', '12345678')")
+                stmt.execute(
+                    "CREATE TABLE entries (" +
+                        "id TEXT PRIMARY KEY NOT NULL, displayNumber TEXT NOT NULL, clientName TEXT NOT NULL, " +
+                        "totalHalere INTEGER NOT NULL, issuerNameOld TEXT)"
+                )
+                stmt.execute(
+                    "INSERT INTO entries VALUES ('e1', '20260001', 'Odběratel s.r.o.', 1234500, 'legacy')"
+                )
+
+                DefaktoDatabase.MIGRATION_16_17_SQL.forEach { stmt.execute(it) }
+
+                stmt.executeQuery("SELECT id, name, ico, issuerName FROM app_settings WHERE id = 1").use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals("Jan Novak", rs.getString("name"))
+                    assertEquals("12345678", rs.getString("ico"))
+                    assertEquals("", rs.getString("issuerName"))
+                }
+                stmt.executeQuery(
+                    "SELECT id, displayNumber, clientName, totalHalere, issuerName, supplierIssuerName " +
+                        "FROM entries WHERE id = 'e1'"
+                ).use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals("20260001", rs.getString("displayNumber"))
+                    assertEquals("Odběratel s.r.o.", rs.getString("clientName"))
+                    assertEquals(1234500L, rs.getLong("totalHalere"))
+                    assertEquals("", rs.getString("issuerName"))
+                    assertEquals("", rs.getString("supplierIssuerName"))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `migration 17 to 18 adds mandatory VAT column`() {
+        assertEquals(17, DefaktoDatabase.MIGRATION_17_18.startVersion)
+        assertEquals(18, DefaktoDatabase.MIGRATION_17_18.endVersion)
+        val sql = DefaktoDatabase.MIGRATION_17_18_SQL.joinToString("\n")
+        assertTrue(sql.contains("ADD COLUMN vatTurnoverMandatoryLimitCzk INTEGER NOT NULL DEFAULT 2536500"))
+        assertTrue(sql.contains("DELETE FROM tax_rules WHERE year > 2027"))
+
+        Class.forName("org.sqlite.JDBC")
+        DriverManager.getConnection("jdbc:sqlite::memory:").use { conn ->
+            conn.createStatement().use { stmt ->
+                stmt.execute(
+                    "CREATE TABLE tax_rules (year INTEGER PRIMARY KEY NOT NULL, dpfoRevenueThresholdCzk INTEGER NOT NULL, " +
+                        "csszSideActivityProfitLimitCzk INTEGER NOT NULL, vatTurnoverLimitCzk INTEGER NOT NULL, " +
+                        "basicTaxpayerCreditCzk INTEGER NOT NULL, flatRate60CapCzk INTEGER NOT NULL)"
+                )
+                stmt.execute("INSERT INTO tax_rules VALUES (2026, 1, 2, 3, 4, 5)")
+                stmt.execute("INSERT INTO tax_rules VALUES (2027, 1, 2, 3, 4, 5)")
+                stmt.execute("INSERT INTO tax_rules VALUES (2028, 1, 2, 3, 4, 5)")
+                DefaktoDatabase.MIGRATION_17_18_SQL.forEach { stmt.execute(it) }
+                stmt.executeQuery(
+                    "SELECT dpfoRevenueThresholdCzk, csszSideActivityProfitLimitCzk, vatTurnoverLimitCzk, " +
+                        "vatTurnoverMandatoryLimitCzk FROM tax_rules WHERE year = 2026"
+                ).use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals(50000L, rs.getLong("dpfoRevenueThresholdCzk"))
+                    assertEquals(117521L, rs.getLong("csszSideActivityProfitLimitCzk"))
+                    assertEquals(2000000L, rs.getLong("vatTurnoverLimitCzk"))
+                    assertEquals(2536500L, rs.getLong("vatTurnoverMandatoryLimitCzk"))
+                }
+                stmt.executeQuery(
+                    "SELECT dpfoRevenueThresholdCzk, csszSideActivityProfitLimitCzk, vatTurnoverLimitCzk, " +
+                        "vatTurnoverMandatoryLimitCzk FROM tax_rules WHERE year = 2027"
+                ).use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals(100000L, rs.getLong("dpfoRevenueThresholdCzk"))
+                    assertEquals(123991L, rs.getLong("csszSideActivityProfitLimitCzk"))
+                    assertEquals(2000000L, rs.getLong("vatTurnoverLimitCzk"))
+                    assertEquals(2536500L, rs.getLong("vatTurnoverMandatoryLimitCzk"))
+                }
+                val years = mutableListOf<Int>()
+                stmt.executeQuery("SELECT year FROM tax_rules").use { rs -> while (rs.next()) years.add(rs.getInt(1)) }
+                assertTrue(years.contains(2026))
+                assertFalse(years.contains(2028))
+            }
+        }
+    }
+
+    @Test
     fun `migration 11 to 12 versions`() {
         assertEquals(11, DefaktoDatabase.MIGRATION_11_12.startVersion)
         assertEquals(12, DefaktoDatabase.MIGRATION_11_12.endVersion)
@@ -259,7 +356,7 @@ class MigrationTest {
     }
 
     @Test
-    fun `full migration chain is contiguous from 1 to 16`() {
+    fun `full migration chain is contiguous from 1 to 18`() {
         val migrations = listOf(
             DefaktoDatabase.MIGRATION_1_2,
             DefaktoDatabase.MIGRATION_2_3,
@@ -276,8 +373,10 @@ class MigrationTest {
             DefaktoDatabase.MIGRATION_13_14,
             DefaktoDatabase.MIGRATION_14_15,
             DefaktoDatabase.MIGRATION_15_16,
+            DefaktoDatabase.MIGRATION_16_17,
+            DefaktoDatabase.MIGRATION_17_18,
         )
-        assertEquals((1..16).toList(), migrations.map { it.startVersion } + 16)
+        assertEquals((1..18).toList(), migrations.map { it.startVersion } + 18)
         migrations.zipWithNext().forEach { (a, b) -> assertEquals(a.endVersion, b.startVersion) }
     }
 

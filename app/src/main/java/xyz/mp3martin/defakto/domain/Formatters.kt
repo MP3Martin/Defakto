@@ -13,6 +13,8 @@ object CzFormat {
 
     fun date(date: LocalDate?): String = date?.format(dateFmt) ?: ""
 
+    /** Same as [date] but with non-breaking spaces so a date stays one unbreakable token. */
+    fun dateNbsp(date: LocalDate?): String = date(date).replace(' ', '\u00A0')
     /** Whole Kc with Czech grouping: `12 500 Kc` (without suffix when [withSuffix] is false). */
     fun czkWhole(halere: Long, withSuffix: Boolean = true): String {
         val value = halere / 100
@@ -71,6 +73,26 @@ object CzFormat {
     fun zip(raw: String): String {
         val digits = raw.filter { it.isDigit() }
         return if (digits.length == 5) "${digits.substring(0, 3)} ${digits.substring(3)}" else raw.trim()
+    }
+
+    /** Formats Czech numbers as `+420 XXX XXX XXX`; other/unparseable values are returned untouched. */
+    fun phone(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return raw
+        if (trimmed.any { !(it.isDigit() || it in "+ -().") }) return raw
+        val digits = trimmed.filter { it.isDigit() }
+        val local = when {
+            trimmed.startsWith("+") -> {
+                if (digits.length == 12 && digits.startsWith("420")) digits.substring(3) else return raw
+            }
+            trimmed.startsWith("00420") -> {
+                if (digits.length == 14 && digits.startsWith("00420")) digits.substring(5) else return raw
+            }
+            digits.length == 9 -> digits
+            digits.length == 12 && digits.startsWith("420") -> digits.substring(3)
+            else -> return raw
+        }
+        return "+420 ${local.substring(0, 3)} ${local.substring(3, 6)} ${local.substring(6)}"
     }
 
     fun ico(raw: String): String = raw.filter { it.isDigit() }.take(8).padStart(8, '0').let {

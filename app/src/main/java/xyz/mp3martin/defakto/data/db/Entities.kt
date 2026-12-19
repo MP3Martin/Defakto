@@ -14,6 +14,8 @@ enum class PaymentMethod { BANK_TRANSFER, CASH }
 data class AppSettings(
     @PrimaryKey val id: Int = 1,
     val name: String = "",
+    /** Optional default issuer shown in PDF "Vystavil:"; blank falls back to company name. */
+    val issuerName: String = "",
     val ico: String = "",
     val dic: String? = null,
     val street: String = "",
@@ -89,6 +91,8 @@ data class Entry(
     /** Original JOB sequence, kept after JOB -> INVOICE promotion so numbers are never reused. */
     val jobSequenceNumber: Int = 0,
     val displayNumber: String = "",
+    /** Optional per-document issuer override for PDF "Vystavil:"; blank uses supplier snapshot/default. */
+    val issuerName: String = "",
     val variableSymbol: String = "",
     val clientId: String? = null,
     val clientName: String = "",
@@ -117,6 +121,7 @@ data class Entry(
     val drivePdfFileId: String? = null,
     /** Supplier details snapshotted from AppSettings at save time so the invoice PDF renders identically forever. Empty on legacy rows from before the v10 migration (PDF rendering falls back to current settings then). */
     val supplierName: String = "",
+    val supplierIssuerName: String = "",
     val supplierIco: String = "",
     val supplierDic: String = "",
     val supplierStreet: String = "",
@@ -142,6 +147,7 @@ fun Entry.toSupplierSettings(base: AppSettings): AppSettings =
     if (supplierName.isNotBlank()) {
         base.copy(
             name = supplierName,
+            issuerName = supplierIssuerName,
             ico = supplierIco,
             dic = supplierDic.ifBlank { null },
             street = supplierStreet,
@@ -214,6 +220,7 @@ data class TaxRuleRow(
     val vatTurnoverLimitCzk: Long,
     val basicTaxpayerCreditCzk: Long,
     val flatRate60CapCzk: Long,
+    val vatTurnoverMandatoryLimitCzk: Long,
 )
 
 /** PDF-first offline delete queue for Drive files/folders belonging to deleted entries. */

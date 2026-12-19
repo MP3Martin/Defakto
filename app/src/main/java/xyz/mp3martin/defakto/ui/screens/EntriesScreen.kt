@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -58,6 +59,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,6 +68,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -239,13 +242,30 @@ private fun EntryRow(entry: Entry, today: LocalDate, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Text(
-                if (entry.dueDate != null)
-                    strings.entryIssuedDueFmt.format(CzFormat.date(entry.issueDate), CzFormat.date(entry.dueDate))
-                else strings.entryIssuedFmt.format(CzFormat.date(entry.issueDate)),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            val textMeasurer = rememberTextMeasurer()
+            val issuedDate = CzFormat.dateNbsp(entry.issueDate)
+            val dueDate = entry.dueDate?.let { CzFormat.dateNbsp(it) }
+            val singleLineText = if (dueDate != null)
+                strings.entryIssuedDueFmt.format(issuedDate, dueDate)
+            else strings.entryIssuedFmt.format(issuedDate)
+            val twoLineText = if (dueDate != null)
+                "${strings.entryIssuedFmt.format(issuedDate)}\n${strings.entryDueFmt.format(dueDate)}"
+            else singleLineText
+            val bodySmall = MaterialTheme.typography.bodySmall
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val maxWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
+                val fitsOneLine = dueDate == null || textMeasurer.measure(
+                    text = singleLineText,
+                    style = bodySmall,
+                    softWrap = false,
+                ).size.width <= maxWidthPx.toInt()
+                Text(
+                    text = if (fitsOneLine) singleLineText else twoLineText,
+                    style = bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (fitsOneLine) 1 else 2,
+                )
+            }
         }
         Text(CzFormat.czkWhole(entry.totalHalere), fontWeight = FontWeight.Bold)
     }

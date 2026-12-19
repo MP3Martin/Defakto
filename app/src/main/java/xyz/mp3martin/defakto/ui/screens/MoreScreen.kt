@@ -558,6 +558,7 @@ private fun CompanyPage(vm: AppViewModel, onLaunchWizard: () -> Unit = {}, backd
     val settings by vm.settings.collectAsState()
     val s = settings ?: return
     var name by remember { mutableStateOf(s.name) }
+    var issuerName by remember { mutableStateOf(s.issuerName) }
     var ico by remember { mutableStateOf(s.ico) }
     var dic by remember { mutableStateOf(s.dic ?: "") }
     var street by remember { mutableStateOf(s.street) }
@@ -619,7 +620,7 @@ private fun CompanyPage(vm: AppViewModel, onLaunchWizard: () -> Unit = {}, backd
         val base = vm.settings.value ?: s
         vm.saveSettings(
             base.copy(
-                name = name, ico = ico, dic = dic.ifBlank { null }, street = street, city = city, zip = zip,
+                name = name, issuerName = issuerName.trim(), ico = ico, dic = dic.ifBlank { null }, street = street, city = city, zip = zip,
                 email = email, phone = phone, registerNote = registerNote,
                 bankAccount = bankAccount, iban = iban.trim(), swift = swift,
                 isVatPayer = vatPayer,
@@ -646,6 +647,12 @@ private fun CompanyPage(vm: AppViewModel, onLaunchWizard: () -> Unit = {}, backd
     }
 
     LabeledField(name, { name = it }, strings.companyNameLabel, placeholder = strings.companyNamePlaceholder, onDone = { saveCompanyFields() }, onFocusLost = { saveCompanyFields() })
+    LabeledField(
+        issuerName, { issuerName = it }, strings.issuerNameLabel,
+        placeholder = name.ifBlank { strings.companyNamePlaceholder },
+        supporting = strings.issuerNameBlankHint,
+        onDone = { saveCompanyFields() }, onFocusLost = { saveCompanyFields() },
+    )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
         LabeledField(ico, { ico = it }, strings.icoLabel, modifier = Modifier.weight(1f), keyboard = KeyboardType.Number, placeholder = "12345678", onDone = { saveCompanyFields() }, onFocusLost = { saveCompanyFields() })
         LiquidButton(onClick = { if (!aresLoading) vm.lookupAres(ico) }, backdrop = backdrop, modifier = Modifier.padding(top = 12.dp), ) { Text(if (aresLoading) strings.loadingEllipsis else strings.loadFromAres) }

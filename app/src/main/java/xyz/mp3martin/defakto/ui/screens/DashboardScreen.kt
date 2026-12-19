@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import xyz.mp3martin.defakto.data.db.TaxYearStatus
@@ -44,6 +45,7 @@ import xyz.mp3martin.defakto.domain.CzFormat
 import xyz.mp3martin.defakto.domain.HealthInsurer
 import xyz.mp3martin.defakto.domain.TaxRules
 import xyz.mp3martin.defakto.ui.AppViewModel
+import xyz.mp3martin.defakto.ui.resolveTaxRules
 import xyz.mp3martin.defakto.ui.theme.Accent
 import xyz.mp3martin.defakto.ui.theme.Emerald
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -81,7 +83,10 @@ fun DashboardScreen(
     val overdueEntries = invoices.filter { !it.isPaid && it.dueDate != null && it.dueDate.isBefore(today) }
     val overdue = overdueEntries.sumOf { it.totalHalere }
     val tax = remember(entries, settings, statuses, rulesList, year) { vm.taxForYear(year) }
-    val vatLimit = rulesList.firstOrNull { it.year == year }?.vatTurnoverLimitCzk ?: TaxRules.forYear(year).vatTurnoverLimitCzk
+    val resolvedRules = remember(year, rulesList) { resolveTaxRules(year, rulesList) }
+    val vatLimit = resolvedRules.rules.vatTurnoverLimitCzk
+    val vatMandatoryLimit = resolvedRules.rules.vatTurnoverMandatoryLimitCzk
+    val vatFallbackLabel = if (resolvedRules.isFallback) strings.fallbackRulesLabelFmt.format(resolvedRules.sourceYear) else null
 
     val monthly = remember(entries, year) {
         LongArray(12) { m ->
@@ -182,7 +187,20 @@ fun DashboardScreen(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(strings.vatLimitTitle, fontWeight = FontWeight.Bold)
                 // VAT turnover is bez DPH by DUZP (see TaxAggregation), not by payment.
-                LimitBar(tax.issuedCzk, vatLimit, strings.vatLimitLabel)
+                LimitBar(tax.issuedCzk, vatLimit, strings.vatLimitLabel.format(CzFormat.czkLong(vatLimit)))
+                LimitBar(tax.issuedCzk, vatMandatoryLimit, strings.vatMandatoryLimitLabel.format(CzFormat.czkLong(vatMandatoryLimit)))
+                Text(
+                    strings.vatFirstThresholdNote.format(CzFormat.czkLong(vatLimit)) + " " + strings.vatMandatoryThresholdNote.format(CzFormat.czkLong(vatMandatoryLimit)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (vatFallbackLabel != null) {
+                    Text(
+                        vatFallbackLabel,
+                        style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+                        color = LocalAppColors.current.warning,
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(strings.yearResultsTitle, fontWeight = FontWeight.Bold)
                 val mode = vm.effectiveTaxMode(settings ?: xyz.mp3martin.defakto.data.db.AppSettings())
@@ -259,7 +277,10 @@ fun LimitBar(currentCzk: Long, limitCzk: Long, label: String) {
                 progress = { fraction },
                 modifier = Modifier.weight(1f).height(8.dp),
                 color = if (fraction > 0.9f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
+                strokeCap = StrokeCap.Round,
+                gapSize = 0.dp,
+                drawStopIndicator = {},
             )
             Text(
                 "${CzFormat.czkLong(currentCzk, withSuffix = false)} / ${CzFormat.czkLong(limitCzk, withSuffix = false)} Kč",
@@ -279,7 +300,10 @@ fun LimitBarUi(fraction: Float, valueText: String, label: String) {
                 progress = { fraction },
                 modifier = Modifier.weight(1f).height(8.dp),
                 color = if (fraction > 0.9f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
+                strokeCap = StrokeCap.Round,
+                gapSize = 0.dp,
+                drawStopIndicator = {},
             )
             Text(
                 valueText,
@@ -320,7 +344,7 @@ fun computeFilingBanner(
         if (today.isBefore(due)) continue
         val rulesRow = ruleRows.firstOrNull { it.year == st.year }
         val rules = rulesRow?.let {
-            TaxRules(st.year, it.dpfoRevenueThresholdCzk, it.csszSideActivityProfitLimitCzk, it.vatTurnoverLimitCzk, it.basicTaxpayerCreditCzk, it.flatRate60CapCzk)
+            TaxRules(st.year, it.dpfoRevenueThresholdCzk, it.csszSideActivityProfitLimitCzk, it.vatTurnoverLimitCzk, it.basicTaxpayerCreditCzk, it.flatRate60CapCzk, it.vatTurnoverMandatoryLimitCzk)
         } ?: TaxRules.forYear(st.year)
         val agg = xyz.mp3martin.defakto.domain.TaxAggregation.aggregate(
             entries.filter { it.isInvoice }.map { e ->

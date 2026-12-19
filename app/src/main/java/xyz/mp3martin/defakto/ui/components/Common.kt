@@ -330,7 +330,7 @@ fun Modifier.scaleToFitWidth(nativeWidth: Dp = 360.dp): Modifier = layout { meas
 /**
  * Shared floating liquid-glass top bar used by the main scaffold, Settings
  * subpages, and the editor: optional glass back button, bold title with an
- * optional ICO badge, and optional trailing glass actions. Sits on zIndex 10
+ * optional IČO badge, and optional trailing glass actions. Sits on zIndex 10
  * above scrolling content (zIndex 0).
  */
 @Composable

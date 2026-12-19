@@ -310,15 +310,16 @@ internal suspend fun ensureSeededCore(
 ) {
     if (loadSettings() == null) upsertSettings(AppSettings())
     if (rulesCount() == 0) {
-        val rows = (2025..2032).map { y ->
+        val rows = (2025..2027).map { y ->
             val r = TaxRules.forYear(y)
             TaxRuleRow(
-                y,
-                r.dpfoRevenueThresholdCzk,
-                r.csszSideActivityProfitLimitCzk,
-                r.vatTurnoverLimitCzk,
-                r.basicTaxpayerCreditCzk,
-                r.flatRate60CapCzk,
+                year = y,
+                dpfoRevenueThresholdCzk = r.dpfoRevenueThresholdCzk,
+                csszSideActivityProfitLimitCzk = r.csszSideActivityProfitLimitCzk,
+                vatTurnoverLimitCzk = r.vatTurnoverLimitCzk,
+                vatTurnoverMandatoryLimitCzk = r.vatTurnoverMandatoryLimitCzk,
+                basicTaxpayerCreditCzk = r.basicTaxpayerCreditCzk,
+                flatRate60CapCzk = r.flatRate60CapCzk,
             )
         }
         upsertRules(rows)
@@ -888,6 +889,7 @@ class DefaktoRepository(private val appContext: Context) {
     /** Snapshots the current supplier (AppSettings) details onto an entry for stable PDF rendering. */
     private fun Entry.snapshotSupplierFrom(s: AppSettings): Entry = copy(
         supplierName = s.name,
+        supplierIssuerName = s.issuerName,
         supplierIco = s.ico,
         supplierDic = s.dic.orEmpty(),
         supplierStreet = s.street,

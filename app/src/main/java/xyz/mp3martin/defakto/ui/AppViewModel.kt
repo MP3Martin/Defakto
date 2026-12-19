@@ -130,8 +130,17 @@ data class TaxUiState(
     val csszLimitFormatted: String,
     val vatFraction: Float,
     val vatLimitFormatted: String,
+    val vatMandatoryFraction: Float,
+    val vatMandatoryLimitFormatted: String,
+    val vatFirstThresholdLimitFormatted: String = "",
+    val vatMandatoryThresholdLimitFormatted: String = "",
     val limitsDpfoThresholdFormatted: String,
     val limitsCsszLimitFormatted: String,
+    val limitsCsszFullLimitFormatted: String = "",
+    val limitsCsszDecrementFormatted: String = "",
+    val isFallbackRules: Boolean = false,
+    val rulesSourceYear: Int = 0,
+    val fallbackLabel: String? = null,
     val vzpFiling: FilingItemUiState,
     val csszFiling: FilingItemUiState,
     val dpfoFiling: FilingItemUiState,
@@ -1196,6 +1205,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun exportDbCopy(): File = repo.exportDbCopy()
 }
 
+internal fun resolveTaxRules(year: Int, rulesList: List<xyz.mp3martin.defakto.data.db.TaxRuleRow>): xyz.mp3martin.defakto.domain.ResolvedTaxRules {
+    val row = rulesList.firstOrNull { it.year == year }
+    return if (row != null) {
+        xyz.mp3martin.defakto.domain.ResolvedTaxRules(
+            rules = xyz.mp3martin.defakto.domain.TaxRules(
+                year = year,
+                dpfoRevenueThresholdCzk = row.dpfoRevenueThresholdCzk,
+                csszSideActivityProfitLimitCzk = row.csszSideActivityProfitLimitCzk,
+                vatTurnoverLimitCzk = row.vatTurnoverLimitCzk,
+                basicTaxpayerCreditCzk = row.basicTaxpayerCreditCzk,
+                flatRate60CapCzk = row.flatRate60CapCzk,
+                vatTurnoverMandatoryLimitCzk = row.vatTurnoverMandatoryLimitCzk,
+            ),
+            isFallback = false,
+            sourceYear = year,
+        )
+    } else {
+        xyz.mp3martin.defakto.domain.ResolvedTaxRules(
+            rules = xyz.mp3martin.defakto.domain.TaxRules.forYear(2027).copy(year = year),
+            isFallback = true,
+            sourceYear = 2027,
+        )
+    }
+}
+
 internal fun effectiveTaxModeFor(s: AppSettings): xyz.mp3martin.defakto.domain.TaxMode =
     if (!s.isOsvc) xyz.mp3martin.defakto.domain.TaxMode.OVERVIEW
     else runCatching { xyz.mp3martin.defakto.domain.TaxMode.valueOf(s.taxMode) }
@@ -1209,10 +1243,7 @@ internal fun computeTaxForYear(
     rulesList: List<xyz.mp3martin.defakto.data.db.TaxRuleRow>,
 ): TaxResult {
     val status = statusesList.firstOrNull { it.year == year } ?: TaxYearStatus(year)
-    val rulesRow = rulesList.firstOrNull { it.year == year }
-    val rules = rulesRow?.let {
-        xyz.mp3martin.defakto.domain.TaxRules(year, it.dpfoRevenueThresholdCzk, it.csszSideActivityProfitLimitCzk, it.vatTurnoverLimitCzk, it.basicTaxpayerCreditCzk, it.flatRate60CapCzk)
-    } ?: xyz.mp3martin.defakto.domain.TaxRules.forYear(year)
+    val rules = resolveTaxRules(year, rulesList).rules
     val all = entriesList.filter { it.isInvoice }
     // Tax revenue is bez DPH (baseAmountHalere); legacy rows fall back to the total.
     fun Entry.taxBase(): Long = if (baseAmountHalere != 0L) baseAmountHalere else totalHalere
@@ -1257,14 +1288,18 @@ internal fun buildTaxUiStateForYear(
 ): TaxUiState {
     val tax = computeTaxForYear(year, entriesList, s, statusesList, rulesList)
     val status = statusesList.firstOrNull { it.year == year } ?: TaxYearStatus(year)
-    val rulesRow = rulesList.firstOrNull { it.year == year }
-    val rules = rulesRow?.let {
-        xyz.mp3martin.defakto.domain.TaxRules(year, it.dpfoRevenueThresholdCzk, it.csszSideActivityProfitLimitCzk, it.vatTurnoverLimitCzk, it.basicTaxpayerCreditCzk, it.flatRate60CapCzk)
-    } ?: xyz.mp3martin.defakto.domain.TaxRules.forYear(year)
+    val resolvedRules = resolveTaxRules(year, rulesList)
+    val rules = resolvedRules.rules
+    val isFallbackRules = resolvedRules.isFallback
+    val rulesSourceYear = resolvedRules.sourceYear
     fun fraction(value: Long, limit: Long): Float =
         if (limit <= 0) 0f else (value.toFloat() / limit.toFloat()).coerceIn(0f, 1f)
     fun limitText(value: Long, limit: Long): String =
         "${CzFormat.czkLong(value, withSuffix = false)} / ${CzFormat.czkLong(limit, withSuffix = false)} Kč"
+    val vatThresholds = xyz.mp3martin.defakto.domain.assessVatTurnover(tax.issuedCzk, rules)
+    val csszDecrement = kotlin.math.ceil(rules.csszSideActivityProfitLimitCzk.toDouble() / 12.0).toLong()
+    val strings = xyz.mp3martin.defakto.domain.AppStrings.forLanguage(s.appLanguage)
+    val fallbackLabel = if (isFallbackRules) strings.fallbackRulesLabelFmt.format(rulesSourceYear) else null
     fun filing(estimate: Long, submitted: Boolean, paid: Boolean) =
         FilingItemUiState(estimate, CzFormat.czkLong(estimate), submitted, paid)
     return TaxUiState(
@@ -1292,10 +1327,19 @@ internal fun buildTaxUiStateForYear(
         dpfoLimitFormatted = limitText(tax.paidRevenueCzk, rules.dpfoRevenueThresholdCzk),
         csszFraction = fraction(tax.taxBaseCzk, tax.csszProfitLimitCzk),
         csszLimitFormatted = limitText(tax.taxBaseCzk, tax.csszProfitLimitCzk),
-        vatFraction = fraction(tax.issuedCzk, rules.vatTurnoverLimitCzk),
-        vatLimitFormatted = limitText(tax.issuedCzk, rules.vatTurnoverLimitCzk),
+        vatFraction = fraction(vatThresholds.turnoverCzk, vatThresholds.firstThresholdCzk),
+        vatLimitFormatted = limitText(vatThresholds.turnoverCzk, vatThresholds.firstThresholdCzk),
+        vatMandatoryFraction = fraction(vatThresholds.turnoverCzk, vatThresholds.mandatoryThresholdCzk),
+        vatMandatoryLimitFormatted = limitText(vatThresholds.turnoverCzk, vatThresholds.mandatoryThresholdCzk),
+        vatFirstThresholdLimitFormatted = CzFormat.czkLong(rules.vatTurnoverLimitCzk),
+        vatMandatoryThresholdLimitFormatted = CzFormat.czkLong(rules.vatTurnoverMandatoryLimitCzk),
         limitsDpfoThresholdFormatted = CzFormat.czkLong(rules.dpfoRevenueThresholdCzk),
         limitsCsszLimitFormatted = CzFormat.czkLong(tax.csszProfitLimitCzk),
+        limitsCsszFullLimitFormatted = CzFormat.czkLong(rules.csszSideActivityProfitLimitCzk),
+        limitsCsszDecrementFormatted = CzFormat.czkLong(csszDecrement),
+        isFallbackRules = isFallbackRules,
+        rulesSourceYear = rulesSourceYear,
+        fallbackLabel = fallbackLabel,
         vzpFiling = filing(tax.vzpEstimateCzk, status.vzpSubmitted, status.vzpPaid),
         csszFiling = filing(tax.csszEstimateCzk, status.csszSubmitted, status.csszPaid),
         dpfoFiling = filing(tax.dpfoEstimateCzk, status.dpfoSubmitted, status.dpfoPaid),

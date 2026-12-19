@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 /**
  * All user-facing strings for one UI language, provided reactively via
  * CompositionLocal so switching language updates the whole UI instantly.
- * Czech statutory terms (ICO, DIC, ARES, QR Platba, pausal) stay visible in English.
+ * Czech statutory terms (IČO, DIČ, ARES, QR Platba, pausal) stay visible in English.
  * Implemented with computed properties (not a giant constructor) to stay under JVM limits.
  */
 class AppStrings private constructor(val lang: String) {
@@ -113,8 +113,11 @@ class AppStrings private constructor(val lang: String) {
     val kpiOverdue: String get() = if (en) "Overdue" else "Po splatnosti"
     val monthlyTitle: String get() = if (en) "Invoicing by month" else "Fakturace po měsících"
     val noInvoicesYear: String get() = if (en) "No invoices in this year yet." else "Zatím žádné faktury v tomto roce."
-    val vatLimitTitle: String get() = if (en) "VAT registration turnover" else "Obrat pro limit DPH"
-    val vatLimitLabel: String get() = if (en) "VAT turnover (excl. VAT)" else "Obrat pro limit DPH (bez DPH)"
+    val vatLimitTitle: String get() = if (en) "VAT registration turnover" else "Obrat pro registraci DPH"
+    val vatLimitLabel: String get() = if (en) "First threshold %s (turnover excl. VAT)" else "První limit %s (obrat bez DPH)"
+    val vatMandatoryLimitLabel: String get() = if (en) "Mandatory threshold %s (turnover excl. VAT)" else "Povinný limit %s (obrat bez DPH)"
+    val vatFirstThresholdNote: String get() = if (en) "When exceeding %s: VAT payer from 1 January next year; optional immediate registration. Registration within 10 working days (applies to both thresholds)." else "Při překročení %s: plátce DPH od 1. 1. následujícího roku; volitelně ihned. Registrace do 10 pracovních dnů (platí pro oba limity)."
+    val vatMandatoryThresholdNote: String get() = if (en) "When exceeding %s: mandatory from the next day; registration within 10 working days (§ 6 / § 94 VAT Act). If you exceed the higher limit only after filing the lower-limit registration, a new registration filing is required." else "Při překročení %s: povinně od následujícího dne; registrace do 10 pracovních dnů (§ 6 / § 94 ZDPH). Pokud překročíte vyšší limit až po podání přihlášky podle nižšího limitu, je nutné podat novou přihlášku."
     val yearResultsTitle: String get() = if (en) "Year results" else "Výsledky roku"
     val rowPaidRevenue: String get() = if (en) "Income (paid, excl. VAT)" else "Příjmy (uhrazené, bez DPH)"
     val rowExpensesFlatFmt: String get() = if (en) "Flat-rate expenses %d %%" else "Výdaje paušálem %d %%"
@@ -139,6 +142,7 @@ class AppStrings private constructor(val lang: String) {
     val statusJob: String get() = if (en) "Job" else "Zakázka"
     val entryIssuedDueFmt: String get() = if (en) "Issued %s · due %s" else "Vystaveno %s · splatnost %s"
     val entryIssuedFmt: String get() = if (en) "Issued %s" else "Vystaveno %s"
+    val entryDueFmt: String get() = if (en) "due %s" else "splatnost %s"
     val detailFieldIssued: String get() = if (en) "Issued" else "Vystaveno"
     val detailFieldDue: String get() = if (en) "Due" else "Splatnost"
     val detailFieldPaid: String get() = if (en) "Paid" else "Uhrazeno"
@@ -285,8 +289,10 @@ class AppStrings private constructor(val lang: String) {
     val limitCsszSide: String get() = if (en) "ČSSZ side-activity threshold (tax base)" else "Rozhodná částka ČSSZ (vedlejší činnost, základ)"
     val limitCsszMain: String get() = if (en) "ČSSZ threshold (tax base)" else "Rozhodná částka ČSSZ (základ)"
     val limitVatLabel: String get() = if (en) "VAT registration limit (issued excl. VAT)" else "Limit plátce DPH (vystaveno bez DPH)"
+    val limitVatMandatoryLabel: String get() = if (en) "Mandatory VAT registration limit (issued excl. VAT)" else "Povinný limit registrace DPH (vystaveno bez DPH)"
     val limitsNoteDpfoFmt: String get() = if (en) "An income tax return is required above %s income." else "DPFO je povinné při příjmech nad %s."
-    val limitsNoteCsszFmt: String get() = if (en) " Side-activity ČSSZ applies only above %s of tax base (%d active months)." else " ČSSZ vedlejší činnost se platí až nad %s základu (%d aktivních měsíců)."
+    val limitsNoteCsszFmt: String get() = if (en) " Side-activity ČSSZ applies upon reaching %s of tax base (with %d active months; full limit %s, reduced by %s per inactive month)." else " ČSSZ vedlejší činnost se platí při dosažení %s základu (při %d aktivních měsících; plný limit %s, za každý neaktivní měsíc se snižuje o %s)."
+    val fallbackRulesLabelFmt: String get() = if (en) "indicative values from %d — verify current limits" else "orientační hodnoty z roku %d — ověřte platné limity"
     val dpfoRequiredWord: String get() = if (en) "DPFO is required" else "DPFO je povinné"
     val dpfoRequiredCaption: String get() = if (en) "Income tax return for the tax office. Not required for low-income secondary activity; turn on manually if you have other income outside the app." else "Daňové přiznání pro finanční úřad. U vedlejší činnosti s nízkými příjmy není nutné; zapněte ručně, pokud máte i jiné příjmy mimo aplikaci."
     val remindersOsvcOnly: String get() = if (en) "VZP, ČSSZ and DPFO filing reminders only apply to self-employed persons (OSVČ)." else "Připomínky přehledů VZP, ČSSZ a DPFO platí pouze pro OSVČ."
@@ -381,6 +387,9 @@ class AppStrings private constructor(val lang: String) {
     val saveContact: String get() = if (en) "Save contact" else "Uložit kontakt"
     val companyNameLabel: String get() = if (en) "Name / company name" else "Jméno a příjmení / název firmy"
     val companyNamePlaceholder: String get() = if (en) "Jan Novák" else "Jan Novák"
+    val issuerNameLabel: String get() = if (en) "Issued by (default)" else "Vystavil (výchozí)"
+    val issuerNameOverrideLabel: String get() = if (en) "Issued by (optional)" else "Vystavil (nepovinné)"
+    val issuerNameBlankHint: String get() = if (en) "If blank, the company name is used." else "Při prázdném poli se použije název firmy."
     val dicCompanyLabel: String get() = if (en) "DIČ (usually empty for non-VAT payers)" else "DIČ (u neplátce většinou prázdné)"
     val registerNoteLabel: String get() = if (en) "Register note (on the invoice)" else "Poznámka k rejstříku (na faktuře)"
     val bankSection: String get() = if (en) "Bank" else "Banka"

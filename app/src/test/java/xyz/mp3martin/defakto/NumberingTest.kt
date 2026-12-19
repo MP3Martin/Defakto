@@ -1,6 +1,7 @@
 package xyz.mp3martin.defakto
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import xyz.mp3martin.defakto.domain.Numbering
 import java.time.LocalDate
@@ -66,4 +67,19 @@ class NumberingTest {
             Numbering.promotedSubfolderName("2026-12-18_JOB-001_Souseda-Notebook", "JOB-001", "20260003")
         )
     }
+    @Test
+    fun `long client segment is capped at 60 chars preserving date and number`() {
+        val longClient = "Velmi dlouhy klientsky nazev s.r.o. " + "A".repeat(100)
+        val name = Numbering.subfolderName(LocalDate.of(2026, 12, 15), "20260001", longClient)
+        val prefix = "2026-12-15_20260001_"
+        assertTrue(name.startsWith(prefix))
+        val clientPart = name.removePrefix(prefix)
+        assertEquals(60, clientPart.length)
+        assertTrue(!clientPart.endsWith("-"))
+
+        val hyphenAtCut = "A".repeat(59) + "-BBBB"
+        val capped = Numbering.subfolderName(LocalDate.of(2026, 12, 15), "20260001", hyphenAtCut)
+        assertEquals("A".repeat(59), capped.removePrefix(prefix))
+    }
+
 }

@@ -328,6 +328,7 @@ fun EditorScreen(
     var clientCity by remember { mutableStateOf("") }
     var clientZip by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
+    var issuerName by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var issueDate by remember { mutableStateOf(LocalDate.now()) }
     var duzpDate by remember { mutableStateOf<LocalDate?>(null) }
@@ -352,7 +353,7 @@ fun EditorScreen(
                 kind = e.kind; clientId = e.clientId
                 clientName = e.clientName; clientIco = e.clientIco; clientDic = e.clientDic ?: ""
                 clientStreet = e.clientStreet; clientCity = e.clientCity; clientZip = e.clientZip
-                title = e.title; description = e.description
+                title = e.title; issuerName = e.issuerName; description = e.description
                 issueDate = e.issueDate; dueDate = e.dueDate; duzpDate = e.duzpDate
                 isPaid = e.isPaid; paidDate = e.paidDate ?: LocalDate.now()
                 paymentMethod = e.paymentMethod
@@ -514,7 +515,7 @@ fun EditorScreen(
                             clientId = clientId,
                             clientName = clientName.trim(), clientIco = clientIco.trim(), clientDic = clientDic.trim().ifBlank { null },
                             clientStreet = clientStreet.trim(), clientCity = clientCity.trim(), clientZip = clientZip.trim(),
-                            title = title.trim(), description = description.trim(),
+                            title = title.trim(), issuerName = issuerName.trim(), description = description.trim(),
                             issueDate = issueDate,
                             duzpDate = if (isInvoice && isVatPayerNow) (duzpDate ?: issueDate) else null,
                             dueDate = if (isInvoice) dueDate else null,
@@ -614,6 +615,11 @@ fun EditorScreen(
             // --- dates & payment ---
             Text(strings.docSection, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             LabeledField(title, { title = it }, strings.docTitleLabel)
+            LabeledField(
+                issuerName, { issuerName = it }, strings.issuerNameOverrideLabel,
+                placeholder = s?.issuerName?.ifBlank { s.name }.orEmpty(),
+                supporting = strings.issuerNameBlankHint,
+            )
             LabeledField(description, { description = it }, strings.docDescriptionLabel, singleLine = false, minLines = 2)
             DateField(strings.issueDateLabel, issueDate, backdrop = editorBackdrop) { issueDate = it }
             if (isInvoice) {
@@ -755,6 +761,7 @@ fun EditorScreen(
             if (previewReady) RealInvoicePreview(
                 settings = s,
                 entryId = entryId,
+                issuerName = issuerName,
                 isInvoice = isInvoice,
                 displayNumber = previewNumber,
                 clientName = clientName, clientStreet = clientStreet, clientCity = clientCity, clientZip = clientZip,
@@ -1083,6 +1090,7 @@ private data class RenderedPreview(val bitmap: android.graphics.Bitmap, val page
 private fun RealInvoicePreview(
     settings: xyz.mp3martin.defakto.data.db.AppSettings?,
     entryId: String?,
+    issuerName: String,
     isInvoice: Boolean,
     displayNumber: String,
     clientName: String,
@@ -1125,7 +1133,7 @@ private fun RealInvoicePreview(
         val widthPx = with(density) { maxWidth.toPx().toInt().coerceAtLeast(240) }
         previewWidthPx = widthPx
         LaunchedEffect(
-            widthPx, settings, entryId, isInvoice, displayNumber, clientName, clientStreet, clientCity,
+            widthPx, settings, entryId, issuerName, isInvoice, displayNumber, clientName, clientStreet, clientCity,
             clientZip, clientIco, clientDic, issueDate, duzpDate, dueDate, paymentMethod,
             variableSymbol, noteBefore, noteAfter, itemsSnapshot, isVatPayerNow,
         ) {
@@ -1137,6 +1145,7 @@ private fun RealInvoicePreview(
                     widthPx = widthPx,
                     settings = settings,
                     entryId = entryId,
+                    issuerName = issuerName,
                     isInvoice = isInvoice,
                     displayNumber = displayNumber,
                     clientName = clientName,
@@ -1187,7 +1196,7 @@ private fun RealInvoicePreview(
             scale = 1f
             offset = Offset.Zero
         }
-        LaunchedEffect(showFullscreen, currentPage, previewWidthPx, settings, entryId, isInvoice, displayNumber, clientName, clientStreet, clientCity, clientZip, clientIco, clientDic, issueDate, duzpDate, dueDate, paymentMethod, variableSymbol, noteBefore, noteAfter, itemsSnapshot, isVatPayerNow) {
+        LaunchedEffect(showFullscreen, currentPage, previewWidthPx, settings, entryId, issuerName, isInvoice, displayNumber, clientName, clientStreet, clientCity, clientZip, clientIco, clientDic, issueDate, duzpDate, dueDate, paymentMethod, variableSymbol, noteBefore, noteAfter, itemsSnapshot, isVatPayerNow) {
             if (!showFullscreen) {
                 highResBitmap?.recycle()
                 highResBitmap = null
@@ -1202,6 +1211,7 @@ private fun RealInvoicePreview(
                     widthPx = targetWidth,
                     settings = settings,
                     entryId = entryId,
+                    issuerName = issuerName,
                     isInvoice = isInvoice,
                     displayNumber = displayNumber,
                     clientName = clientName,
@@ -1323,6 +1333,7 @@ private fun renderInvoicePreviewBitmap(
     widthPx: Int,
     settings: xyz.mp3martin.defakto.data.db.AppSettings?,
     entryId: String?,
+    issuerName: String,
     isInvoice: Boolean,
     displayNumber: String,
     clientName: String,
@@ -1364,6 +1375,7 @@ private fun renderInvoicePreviewBitmap(
     val entry = Entry(
         kind = if (isInvoice) EntryKind.INVOICE.name else EntryKind.JOB.name,
         displayNumber = displayNumber,
+        issuerName = issuerName.trim(),
         variableSymbol = variableSymbol,
         clientName = clientName,
         clientIco = clientIco,
@@ -1380,6 +1392,7 @@ private fun renderInvoicePreviewBitmap(
         noteBeforeItems = noteBefore,
         noteAfterItems = noteAfter,
         totalHalere = 0L,
+        supplierIssuerName = s.issuerName,
         supplierPdfLanguage = s.pdfLanguage,
     )
 
